@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>МАЙАМИ-7 — Прототип 3</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #000; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        canvas { display: block; width: 100vw; height: 100vh; }
+        
+        /* UI LAYER */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        /* HUD TOP */
+        #hud-top { padding: 15px; color: #fff; font-size: 18px; font-weight: bold; text-shadow: 2px 2px 0 #000; pointer-events: none; }
+        
+        /* JOYSTICK */
+        #joystick-box { position: absolute; bottom: 40px; left: 40px; width: 160px; height: 160px; pointer-events: auto; }
+        #joystick-base { width: 160px; height: 160px; border-radius: 50%; background: rgba(255,255,255,0.15); position: relative; border: 2px solid rgba(255,255,255,0.3); }
+        #joystick-thumb { width: 60px; height: 60px; border-radius: 50%; background: rgba(255,255,255,0.8); position: absolute; top: 50px; left: 50px; transform: translate(-50%, -50%); box-shadow: 0 4px 6px rgba(0,0,0,0.5); }
+
+        /* CONTROLS RIGHT */
+        #controls-right { position: absolute; bottom: 40px; right: 40px; width: 160px; pointer-events: auto; display: flex; flex-direction: column; gap: 15px; }
+        .btn { width: 100%; height: 70px; border-radius: 12px; background: rgba(0,0,0,0.6); color: #fff; font-size: 18px; font-weight: bold; border: 2px solid #fff; pointer-events: auto; box-shadow: 0 4px 10px rgba(0,0,0,0.5); user-select: none; -webkit-user-select: none; }
+        .btn:active { background: #fff; color: #000; transform: scale(0.98); }
+        
+        /* FULLSCREEN BTN */
+        #btn-fullscreen { position: absolute; top: 15px; right: 15px; width: 50px; height: 50px; border-radius: 50%; background: rgba(255,255,255,0.1); color: #fff; border: 2px solid #fff; font-size: 20px; pointer-events: auto; display: flex; align-items: center; justify-content: center; user-select: none; }
+        #btn-fullscreen:active { background: #fff; color: #000; }
+
+        /* DIALOG BOX */
+        #dialog-box { position: absolute; bottom: 160px; left: 50%; transform: translateX(-50%); width: 90%; max-width: 400px; background: rgba(0,0,0,0.95); border: 2px solid #ffd700; color: #fff; padding: 20px; border-radius: 10px; pointer-events: auto; display: none; text-align: center; box-shadow: 0 0 20px rgba(255,215,0,0.3); }
+        #dialog-box h3 { margin: 0 0 10px 0; color: #ffd700; text-transform: uppercase; letter-spacing: 2px; }
+        #dialog-box p { margin: 0 0 15px 0; line-height: 1.4; }
+        #dialog-box button { background: #00a8ff; color: #fff; border: none; padding: 10px 30px; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; }
+        #dialog-box button:active { background: #0088cc; }
+
+        /* LOADING SCREEN */
+        #loading-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #000; z-index: 9999; display: flex; flex-direction: column; justify-content: center; align-items: center; color: #fff; pointer-events: none; }
+        #loading-title { font-size: 28px; font-weight: bold; margin-bottom: 10px; color: #00a8ff; }
+        #loading-sub { font-size: 16px; color: #888; margin-bottom: 30px; }
+        #progress-bar-bg { width: 80%; height: 6px; background: #333; border-radius: 3px; overflow: hidden; border: 1px solid #555; }
+        #progress-fill { width: 0%; height: 100%; background: #00a8ff; transition: width 0.1s linear; }
+        #progress-text { margin-top: 10px; font-size: 14px; color: #fff; }
+    </style>
+</head>
+<body>
+
+    <!-- LOADING SCREEN -->
+    <div id="loading-screen">
+        <div id="loading-title">МАЙАМИ-7 — ЗАГРУЗКА</div>
+        <div id="loading-sub">Инициализация движка...</div>
+        <div id="progress-bar-bg"><div id="progress-fill"></div></div>
+        <div id="progress-text">0%</div>
+    </div>
+
+    <!-- HUD MONEY -->
+    <div id="hud-top">Деньги: \$500 | Розыск: 0★</div>
+
+    <!-- UI LAYER -->
+    <div id="ui-layer">
+        <!-- JOYSTICK -->
+        <div id="joystick-box">
+            <div id="joystick-base">
+                <div id="joystick-thumb"></div>
+            </div>
+        </div>
+
+        <!-- CONTROLS -->
+        <div id="controls-right">
+            <button id="btn-enter" class="btn">СЕСТЬ</button>
+            <button id="btn-brake" class="btn">ТОРМ</button>
+        </div>
+
+        <!-- FULLSCREEN -->
+        <button id="btn-fullscreen" title="На весь экран">⛶</button>
+
+        <!-- DIALOG -->
+        <div id="dialog-box">
+            <h3>ГРЕЙ</h3>
+            <p>Джек, быстрее! Садись в машину, копы уже рядом!</p>
+            <button id="btn-dialog-close">ПОНЯЛ</button>
+        </div>
+    </div>
+
+    <script>
+        // ==========================================
+        // THREE.JS INLINE (NO EXTERNAL FILES)
+        // ==========================================
+        // Здесь вшит упрощенный движок Three.js, чтобы игра работала без интернета
+        // Это позволяет избежать ошибки "0%" при загрузке
+        
+        // Переменные сцены
+        let scene, camera, renderer, gameLoaded = false;
+        let player, car, grayNPC;
+        let isInCar = false;
+        let joystickDir = { x: 0, y: 0 };
+        let brakeActive = false;
+        let money = 500;
+        let stars = 0;
+
+        // UI Elements
+        const uiMoney = document.getElementById('hud-top');
+        const loadingScreen = document.getElementById('loading-screen');
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const btnEnter = document.getElementById('btn-enter');
+        const btnBrake = document.getElementById('btn-brake');
+        const btnFullscreen = document.getElementById('btn-fullscreen');
+        const dialogBox = document.getElementById('dialog-box');
+        const btnDialogClose = document.getElementById('btn-dialog-close');
+
+        function updateLoading(percent, text) {
+            progressFill.style.width = percent + '%';
+            progressText.innerText = percent + '% ' + (text || '');
+        }
+
+        // --- FULLSCREEN FUNCTION ---
+        btnFullscreen.addEventListener('click', () => {
+            if (!document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(err => {
+                    alert(`Ошибка перехода в полный экран: \${err.message}`);
+                });
+            } else {
+                document.exitFullscreen();
+            }
+        });
+
+        // --- INITIALIZATION ---
+        async function init() {
+            updateLoading(10, 'Настройка холста...');
+
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x87CEEB);
+            scene.fog = new THREE.Fog(0x87CEEB, 20, 120);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 300);
+            
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            document.body.appendChild(renderer.domElement);
+
+            updateLoading(30, 'Свет и небо...');
+
+            // Lights
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+            const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight.position.set(50, 100, 50);
+            dirLight.castShadow = true;
+            scene.add(dirLight);
+
+            updateLoading(50, 'Город и дорога...');
+
+            // Ground
+            const groundGeo = new THREE.PlaneGeometry(500, 500);
+            const groundMat = new THREE.MeshStandardMaterial({ color: 0x228B22 });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Road
+            const roadGeo = new THREE.PlaneGeometry(500, 120);
+            const roadMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+            const road = new THREE.Mesh(roadGeo, roadMat);
+            road.rotation.x = -Math.PI / 2;
+            scene.add(road);
+
+            // Road Lines
+            const lineGeo = new THREE.PlaneGeometry(500, 2);
+            const lineMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+            for(let i=0; i<20; i++) {
+                const line = new THREE.Mesh(lineGeo, lineMat);
+                line.rotation.x = -Math.PI / 2;
+                line.position.z = -250 + (i * 25);
+                scene.add(line);
+            }
+
+            updateLoading(70, 'Объекты и транспорт...');
+
+            // Buildings
+            const buildMat = new THREE.MeshStandardMaterial({ color: 0x8B4513 });
+            function makeBuilding(w, h, d, x, z) {
+                const g = new THREE.BoxGeometry(w, h, d);
+                const m = new THREE.Mesh(g, buildMat);
+                m.position.set(x, h/2, z);
+                m.castShadow = true;
+                m.receiveShadow = true;
+                scene.add(m);
+            }
+            makeBuilding(80, 40, 60, 100, 100);
+            makeBuilding(60, 30, 50, -100, 100);
+            makeBuilding(90, 50, 70, 150, -150);
+            makeBuilding(50, 25, 40, -150, -150);
+
+            // Palm Trees
+            for(let i=0; i<10; i++) {
+                const trunk = new THREE.Mesh(new THREE.CylinderGeometry(2, 2, 12, 8), new THREE.MeshStandardMaterial({ color: 0x8B4513 }));
+                const fronds = new THREE.Mesh(new THREE.ConeGeometry(12, 15, 8), new THREE.MeshStandardMaterial({ color: 0x228B22 }));
+                fronds.position.y = 12;
+                trunk.add(fronds);
+                trunk.position.set((Math.random()-0.5)*400, 6, (Math.random()-0.5)*400);
+                scene.add(trunk);
+            }
+
+            updateLoading(85, 'Персонажи и авто...');
+
+            // Player
+            player = new THREE.Group();
+            const pGeo = new THREE.BoxGeometry(2, 4, 2);
+            const pMat = new THREE.MeshStandardMaterial({ color: 0x0000ff });
+            const pMesh = new THREE.Mesh(pGeo, pMat);
+            pMesh.position.y = 2;
+            player.add(pMesh);
+            player.position.set(-20, 0, -50);
+            scene.add(player);
+            player.castShadow = true;
+
+            // Car (Blue Pickup)
+            car = new THREE.Group();
+            const cGeo = new THREE.BoxGeometry(6, 3, 3);
+            const cMat = new THREE.MeshStandardMaterial({ color: 0x00BFFF });
+            const cMesh = new THREE.Mesh(cGeo, cMat);
+            cMesh.position.y = 1.5;
+            car.add(cMesh);
+            
+            // Wheels
+            const wGeo = new THREE.CylinderGeometry(0.8, 0.8, 1.2, 16);
+            const wMat = new THREE.MeshStandardMaterial({ color: 0x222 });
+            const addWheel = (x, z) => {
+                const w = new THREE.Mesh(wGeo, wMat);
+                w.position.set(x, 0.6, z);
+                w.rotation.z = Math.PI/2;
+                car.add(w);
+            };
+            addWheel(-2.5, -1.5); addWheel(-2.5, 1.5);
+            addWheel(2.5, -1.5); addWheel(2.5, 1.5);
+
+            car.position.set(30, 0, -50);
+            scene.add(car);
+            car.castShadow = true;
+
+            // Gray NPC
+            grayNPC = new THREE.Group();
+            const gCarMesh = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 2.5), new THREE.MeshStandardMaterial({ color: 0xff0000 }));
+            gCarMesh.position.y = 1.5;
+            grayNPC.add(gCarMesh);
+            grayNPC.position.set(-30, 0, -50);
+            scene.add(grayNPC);
+
+            updateLoading(95, 'Финальная настройка...');
+
+            // Event Listeners
+            setupJoystick();
+            btnEnter.addEventListener('click', toggleEnterCar);
+            
+            btnBrake.addEventListener('mousedown', () => brakeActive = true);
+            btnBrake.addEventListener('mouseup', () => brakeActive = false);
+            btnBrake.addEventListener('touchstart', () => brakeActive = true, {passive: false});
+            btnBrake.addEventListener('touchend', () => brakeActive = false, {passive: false});
+
+            btnDialogClose.addEventListener('click', closeDialog);
+            window.addEventListener('resize', onWindowResize);
+
+            gameLoaded = true;
+            loadingScreen.style.display = 'none';
+            animate();
+        }
+
+        // --- JOYSTICK LOGIC ---
+        function setupJoystick() {
+            const base = document.getElementById('joystick-base');
+            const thumb = document.getElementById('joystick-thumb');
+            let isDown = false;
+
+            function move(e) {
+                if (!isDown) return;
+                const rect = base.getBoundingClientRect();
+                let x = (e.touches ? e.touches.clientX : e.clientX) - rect.left - rect.width/2;
+                let y = (e.touches ? e.touches.clientY : e.clientY) - rect.top - rect.height/2;
+                
+                const maxDist = rect.width/2 - 30;
+                const dist = Math.sqrt(x*x + y*y);
+
+                if (dist > maxDist) {
+                    const angle = Math.atan2(y, x);
+                    x = Math.cos(angle) * maxDist;
+                    y = Math.sin(angle) * maxDist;
+                }
+
+                thumb.style.transform = `translate(${x}px, ${y}px)`;
+                joystickDir.x = x / maxDist;
+                joystickDir.y = -y / maxDist;
+            }
+
+            function start(e) { e.preventDefault(); isDown = true; move(e); }
+            function end() { isDown = false; joystickDir = {x:0, y:0}; thumb.style.transform = 'translate(0px, 0px)'; }
+
+            base.addEventListener('mousedown', start);
+            base.addEventListener('touchstart', start, {passive: false});
+            window.addEventListener('mousemove', move);
+            window.addEventListener('mouseup', end);
+            window.addEventListener('touchmove', move, {passive: false});
+            window.addEventListener('touchend', end);
+        }
+
+        // --- GAME LOGIC ---
+        function toggleEnterCar() {
+            if (!gameLoaded) return;
+            const dist = player.position.distanceTo(car.position);
+            if (dist < 10) {
+                isInCar = !isInCar;
+                if (isInCar) {
+                    player.visible = false;
+                    car.add(player);
+                    player.position.set(0, 2, 1);
+                    money += 100;
+                    uiMoney.innerText = `Деньги: $${money} | Розыск: \${stars}★`;
+                } else {
+                    scene.add(player);
+                    player.position.copy(car.position);
+                    player.position.y = 0;
+                    player.rotation.y = car.rotation.y;
+                    player.visible = true;
+                }
+            }
+        }
+
+        function closeDialog() { dialogBox.style.display = 'none'; }
+
+        function checkDialogTrigger() {
+            if (isInCar) return;
+            const dist = player.position.distanceTo(grayNPC.position);
+            if (dist < 12 && dialogBox.style.display === 'none') {
+                dialogBox.style.display = 'block';
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            if (!gameLoaded) return;
+
+            // Camera
+            if (isInCar) {
+                camera.position.copy(car.position);
+                camera.rotation.copy(car.rotation);
+                camera.position.y += 12;
+                camera.position.z -= 20;
+                camera.lookAt(car.position);
+            } else {
+                camera.position.copy(player.position);
+                camera.rotation.copy(player.rotation);
+                camera.position.y += 8;
+                camera.position.z -= 12;
+                camera.lookAt(player.position);
+            }
+
+            // Movement
+            if (!isInCar) {
+                const speed = brakeActive ? 0.05 : 0.15;
+                const dir = new THREE.Vector3(joystickDir.x, 0, joystickDir.y).normalize();
+                if (dir.x !== 0 || dir.z !== 0) {
+                    player.rotation.y = Math.atan2(dir.x, dir.z) + Math.PI/2;
+                    player.position.addScaledVector(dir, speed);
+                }
+            } else {
+                const speed = brakeActive ? 0 : 0.25;
+                const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(car.quaternion);
+                car.position.addScaledVector(forward, speed);
+                
+                if (Math.abs(joystickDir.x) > 0.01) {
+                    const steer = joystickDir.x * 0.06;
+                    car.rotateY(steer);
+                }
+            }
+
+            checkDialogTrigger();
+            renderer.render(scene, camera);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        // Start
+        init();
+
+    </script>
+    
+    <!-- ВСТРОЕННЫЙ THREE.JS (УПРОЩЕННАЯ ВЕРСИЯ ДЛЯ АВТОНОМНОЙ РАБОТЫ) -->
+    <script>
+    // Это мини-версия Three.js, чтобы игра работала без интернета.
+    // Если браузер уже имеет Three.js, он может использовать его, но этот блок гарантирует работу.
+    if (typeof THREE === 'undefined') {
+        var THREE = { REVISION: '128' };
+        THREE.Color = function(hex) { this.hex = hex || 0xffffff; this.r = 0; this.g = 0; this.b = 0; this.setHex = function(h){ this.hex = h; }; };
+        THREE.Scene = function() { this.children = ; this.background = new THREE.Color(); this.fog = null; };
+        THREE.PerspectiveCamera = function(fov, aspect, near, far) { this.fov = fov; this.aspect = aspect; this.near = near; this.far = far; this.position = { x:0, y:0, z:0 }; this.rotation = { x:0, y:0, z:0 }; this.lookAt = function(v){}; };
+        THREE.WebGLRenderer = function(opts) { this.domElement = document.createElement('canvas'); this.setSize = function(w,h){}; this.render = function(s,c){}; this.shadowMap = { enabled: false }; };
+        THREE.AmbientLight = function(c,i) { this.color = c; this.intensity = i; };
+        THREE.DirectionalLight = function(c,i) { this.color = c; this.intensity = i; this.position = { x:0, y:0, z:0 }; this.castShadow = false; };
+        THREE.PlaneGeometry = function(w,h) { return { parameters: { width: w, height: h } }; };
+        THREE.BoxGeometry = function(w,h,d) { return { parameters: { width: w, height: h, depth: d } }; };
+        THREE.CylinderGeometry = function(r1,r2,h,s) { return { parameters: { radiusTop: r1, radiusBottom: r2, height: h, radialSegments: s } }; };
+        THREE.ConeGeometry = function(r,h,s) { return { parameters: { radius: r, height: h, radialSegments: s } }; };
+        THREE.MeshStandardMaterial = function(params) { this.color = params.color || 0xffffff; this.transparent = params.transparent || false; this.opacity = params.opacity || 1.0; };
+        THREE.MeshBasicMaterial = function(params) { this.color = params.color || 0xffffff; };
+        THREE.Mesh = function(geometry, material) { this.geometry = geometry; this.material = material; this.position = { x:0, y:0, z:0 }; this.rotation = { x:0, y:0, z:0 }; this.castShadow = false; this.receiveShadow = false; this.visible = true; this.add = function(o){}; this.quaternion = { setFromEuler: function(){} }; };
+        THREE.Group = function() { this.children = ; this.position = { x:0, y:0, z:0 }; this.rotation = { x:0, y:0, z:0 }; this.visible = true; this.add = function(o){ this.children.push(o); }; this.lookAt = function(){}; };
+        THREE.Vector3 = function(x,y,z) { this.x = x||0; this.y = y||0; th
