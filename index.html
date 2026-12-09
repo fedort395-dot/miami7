@@ -3,17 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Майами-7: Обновление 0.2</title>
+    <title>Майами-7: Обновление 0.4 (Трафик и Развилка)</title>
     <style>
-      body { margin: 0; overflow: hidden; background-color: #1a0b2e; font-family: Arial, sans-serif; }
+      body { margin: 0; overflow: hidden; background-color: #050505; font-family: 'Courier New', Courier, monospace; }
       canvas { display: block; width: 100vw; height: 100vh; }
       #hud {
         position: absolute; top: 10px; left: 10px;
         color: #fff; pointer-events: none;
         text-shadow: 2px 2px 0 #000;
-        font-size: 18px; line-height: 1.5;
+        font-size: 16px; line-height: 1.4;
+        text-transform: uppercase;
       }
-      #hud .big { font-size: 26px; color: #ff2d95; }
+      #hud .speed { font-size: 24px; color: #ff4d4d; font-weight: bold; }
+      #hud .dist { color: #4db8ff; }
+      #hud .crashes { color: #ffaa00; }
+      
       #controls {
         position: absolute; bottom: 20px; width: 100%;
         display: flex; justify-content: space-between;
@@ -22,267 +26,293 @@
       }
       .btn {
         width: 90px; height: 90px;
-        background: rgba(255, 45, 149, 0.35);
-        border: 2px solid rgba(255, 45, 149, 0.8);
+        background: rgba(255, 255, 255, 0.15);
+        border: 2px solid rgba(255, 255, 255, 0.4);
         border-radius: 50%;
         display: flex; align-items: center; justify-content: center;
         color: white; font-weight: bold; font-size: 34px;
-        pointer-events: auto; user-select: none; -webkit-user-select: none;
+        pointer-events: auto; user-select: none;
+        box-shadow: 0 0 10px rgba(255, 255, 255, 0.2);
       }
-      .btn:active { background: rgba(255, 45, 149, 0.7); }
-      #touch-hint {
-        position: absolute; bottom: 130px; width: 100%;
-        text-align: center; color: rgba(255,255,255,0.6);
-        pointer-events: none; font-size: 14px; text-shadow: 1px 1px 0 #000;
+      .btn:active { background: rgba(255, 255, 255, 0.4); transform: scale(0.95); }
+      .btn::after { content: ''; position: absolute; width: 100%; height: 100%; border-radius: 50%; background: rgba(0,0,0,0.2); }
+      
+      #hint {
+        position: absolute; bottom: 140px; width: 100%;
+        text-align: center; color: rgba(255,255,255,0.5);
+        font-size: 14px; pointer-events: none;
+        text-shadow: 1px 1px 0 #000;
       }
     </style>
   </head>
   <body>
     <div id="hud">
-      <span class="big" id="hud-speed">0 км/ч</span><br>
-      Пройдено: <span id="hud-dist">0 м</span><br>
-      Аварий: <span id="hud-crashes">0</span>
+      <div class="speed"><span id="spd">0</span> км/ч</div>
+      <div>Пройдено: <span id="dist" class="dist">0</span> м</div>
+      <div>Аварии: <span id="crashes" class="crashes">0</span></div>
     </div>
-    <div id="touch-hint">Держи левую или правую половину экрана, чтобы рулить</div>
+    
     <div id="controls">
-      <div class="btn" id="btn-left">←</div>
-      <div class="btn" id="btn-right">→</div>
+      <div class="btn" id="btn-left">&#8592;</div>
+      <div class="btn" id="btn-right">&#8594;</div>
     </div>
+    
+    <div id="hint">Держи кнопку, чтобы рулить</div>
 
     <script type="module">
-      import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+      import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 
-      // ===== СЦЕНА И ЗАКАТ =====
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x2b1055);
-      scene.fog = new THREE.Fog(0x2b1055, 30, 140);
+      // --- НАСТРОЙКИ ИГРЫ ---
+      const config = {
+        speed: 0,
+        maxSpeed: 120,
+        acceleration: 0.15,
+        deceleration: 0.05,
+        steerAngle: 0.04,
+        playerPos: { x: 0, z: 0 },
+        roadWidth: 12,
+        laneCount: 2, // Две полосы
+        curveSpeed: 0.0005,
+        curveIntensity: 4
+      };
 
-      const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 500);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      document.body.appendChild(renderer.domElement);
-
-      // Свет заката
-      const hemi = new THREE.HemisphereLight(0xff9a5a, 0x1a0b2e, 1.2);
-      scene.add(hemi);
-      const sunLight = new THREE.DirectionalLight(0xff6a00, 1.5);
-      sunLight.position.set(-30, 40, -60);
-      scene.add(sunLight);
-
-      // Солнце на горизонте
-      const sun = new THREE.Mesh(
-        new THREE.SphereGeometry(12, 24, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffb347 })
-      );
-      sun.position.set(-25, 14, -130);
-      scene.add(sun);
-
-      // ===== ДОРОГА =====
-      const ROAD_WIDTH = 14;
-      const road = new THREE.Mesh(
-        new THREE.PlaneGeometry(ROAD_WIDTH, 400),
-        new THREE.MeshStandardMaterial({ color: 0x1e1e28 })
-      );
-      road.rotation.x = -Math.PI / 2;
-      road.position.z = -150;
-      scene.add(road);
-
-      // Разметка: пунктир по центру
-      const lineMat = new THREE.MeshBasicMaterial({ color: 0xf5d76e });
-      for (let i = 0; i < 40; i++) {
-        const dash = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 4), lineMat);
-        dash.rotation.x = -Math.PI / 2;
-        dash.position.set(0, 0.02, -i * 10);
-        scene.add(dash);
-      }
-      // Обочины
-      const sideMat = new THREE.MeshStandardMaterial({ color: 0x2a1f3d });
-      const sideL = new THREE.Mesh(new THREE.PlaneGeometry(200, 400), sideMat);
-      sideL.rotation.x = -Math.PI / 2;
-      sideL.position.set(-107, -0.05, -150);
-      scene.add(sideL);
-      const sideR = sideL.clone();
-      sideR.position.x = 107;
-      scene.add(sideR);
-
-      // ===== НЕБОСКРЁБЫ С НЕОНОМ =====
-      const neonColors = [0xff2d95, 0x00e5ff, 0x9d4edd, 0xff9a00, 0x00ff9f];
-      const buildings = [];
-      for (let i = 0; i < 60; i++) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        const w = 6 + Math.random() * 10;
-        const h = 15 + Math.random() * 45;
-        const d = 6 + Math.random() * 10;
-        const x = side * (12 + Math.random() * 60);
-        const z = -Math.random() * 380;
-        const color = neonColors[Math.floor(Math.random() * neonColors.length)];
-        const b = new THREE.Mesh(
-          new THREE.BoxGeometry(w, h, d),
-          new THREE.MeshStandardMaterial({ color: 0x12081f, emissive: color, emissiveIntensity: 0.35 })
-        );
-        b.position.set(x, h / 2, z);
-        scene.add(b);
-        buildings.push(b);
-      }
-
-      // ===== ПАЛЬМЫ =====
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x0f7a3d });
-      for (let i = 0; i < 40; i++) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        const x = side * (8 + Math.random() * 3);
-        const z = -Math.random() * 380;
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 7, 6), trunkMat);
-        trunk.position.set(x, 3.5, z);
-        scene.add(trunk);
-        for (let j = 0; j < 5; j++) {
-          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.5, 4, 4), leafMat);
-          leaf.position.set(x + Math.cos(j * 1.26) * 1.6, 7.3, z + Math.sin(j * 1.26) * 1.6);
-          leaf.rotation.z = Math.cos(j * 1.26) * 0.9;
-          leaf.rotation.x = -Math.sin(j * 1.26) * 0.9;
-          scene.add(leaf);
-        }
-      }
-
-      // ===== МАШИНА ИГРОКА =====
-      const player = new THREE.Group();
-      const body = new THREE.Mesh(
-        new THREE.BoxGeometry(2, 1, 4.5),
-        new THREE.MeshStandardMaterial({ color: 0x00e5ff, emissive: 0x005f7f, emissiveIntensity: 0.6 })
-      );
-      body.position.y = 0.7;
-      player.add(body);
-      const cabin = new THREE.Mesh(
-        new THREE.BoxGeometry(1.6, 0.8, 2),
-        new THREE.MeshStandardMaterial({ color: 0x0a0a14 })
-      );
-      cabin.position.set(0, 1.5, 0.2);
-      player.add(cabin);
-      scene.add(player);
-      player.position.set(0, 0, 0);
-
-      // Фары
-      for (const fx of [-0.7, 0.7]) {
-        const headlight = new THREE.Mesh(
-          new THREE.SphereGeometry(0.15, 8, 8),
-          new THREE.MeshBasicMaterial({ color: 0xffffcc })
-        );
-        headlight.position.set(fx, 0.7, -2.2);
-        player.add(headlight);
-      }
-
-      // ===== ВСТРЕЧНЫЕ МАШИНЫ =====
-      const traffic = [];
-      const trafficColors = [0xff2d95, 0xffb347, 0x00ff9f, 0x9d4edd, 0xcc2222];
-      function spawnCar() {
-        const lane = [-3.5, 0, 3.5][Math.floor(Math.random() * 3)];
-        const c = new THREE.Group();
-        const cb = new THREE.Mesh(
-          new THREE.BoxGeometry(2, 1, 4.5),
-          new THREE.MeshStandardMaterial({ color: trafficColors[Math.floor(Math.random() * trafficColors.length)] })
-        );
-        cb.position.y = 0.7;
-        c.add(cb);
-        c.position.set(lane, 0, player.position.z - 200 - Math.random() * 80);
-        scene.add(c);
-        traffic.push(c);
-      }
-      for (let i = 0; i < 10; i++) spawnCar();
-
-      // ===== УПРАВЛЕНИЕ =====
-      let steer = 0;        // -1 влево, +1 вправо
-      let speed = 40;       // условные км/ч (в мире — м/с * 3.6)
+      // --- ИНИЦИАЛИЗАЦИЯ ---
+      let scene, camera, renderer;
+      let playerCar, roadMesh, buildings = , trafficCars = ;
+      let roadLength = 2000;
+      let gameTime = 0;
       let crashes = 0;
       let distance = 0;
+      let isLeftPressed = false;
+      let isRightPressed = false;
 
-      function bindHold(id, value) {
-        const el = document.getElementById(id);
-        el.addEventListener('touchstart', (e) => { e.preventDefault(); steer = value; }, { passive: false });
-        el.addEventListener('touchend', () => steer = 0);
-        el.addEventListener('mousedown', () => steer = value);
-        el.addEventListener('mouseup', () => steer = 0);
+      function init() {
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x1a0b2e); // Темно-фиолетовое небо
+        scene.fog = new THREE.Fog(0x1a0b2e, 50, 300);
+
+        camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(0, 4, -8); // Камера чуть выше и сзади
+
+        // Свет
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+        scene.add(ambientLight);
+        const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+        dirLight.position.set(50, 100, 50);
+        scene.add(dirLight);
+
+        // --- ДОРОГА (Асфальт + Разметка) ---
+        const roadGeo = new THREE.PlaneGeometry(roadLength, config.roadWidth * config.laneCount);
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x2b2b2b, roughness: 0.8 }); // Темно-серый асфальт
+        roadMesh = new THREE.Mesh(roadGeo, roadMat);
+        roadMesh.rotation.x = -Math.PI / 2;
+        roadMesh.position.z = -roadLength / 2;
+        scene.add(roadMesh);
+
+        // Разметка (желтая прерывистая)
+        const lineGeo = new THREE.BoxGeometry(10, 0.1, 0.3);
+        const lineMat = new THREE.MeshStandardMaterial({ color: 0xffd700 });
+        for (let i = 0; i < 200; i++) {
+          const line = new THREE.Mesh(lineGeo, lineMat);
+          line.rotation.x = -Math.PI / 2;
+          line.position.z = -i * 20;
+          line.position.y = 0.05;
+          scene.add(line);
+        }
+
+        // Бордюры (оранжево-красные)
+        const curbGeo = new THREE.BoxGeometry(10, 0.5, 0.4);
+        const curbMat = new THREE.MeshStandardMaterial({ color: 0xff4500 });
+        const curbLeft = new THREE.Mesh(curbGeo, curbMat);
+        curbLeft.rotation.x = -Math.PI / 2;
+        curbLeft.position.z = -roadLength / 2;
+        curbLeft.position.x = -config.roadWidth * config.laneCount / 2;
+        curbLeft.position.y = 0.25;
+        scene.add(curbLeft);
+
+        const curbRight = curbLeft.clone();
+        curbRight.position.x = config.roadWidth * config.laneCount / 2;
+        scene.add(curbRight);
+
+        // --- ЗДАНИЯ (Процедурная генерация) ---
+        const buildingMat = new THREE.MeshStandardMaterial({ color: 0x333333 });
+        const windowMat = new THREE.MeshStandardMaterial({ color: 0xffaa00 }); // Неоновые окна
+        
+        for (let i = 0; i < 50; i++) {
+          const h = Math.random() * 40 + 10;
+          const w = Math.random() * 10 + 5;
+          const d = Math.random() * 10 + 5;
+          const x = (Math.random() - 0.5) * 60;
+          const z = -i * 40 - 100;
+          
+          // Не ставим здания прямо на дорогу
+          if (Math.abs(x) < config.roadWidth * config.laneCount / 2 + 2) continue;
+
+          const geo = new THREE.BoxGeometry(w, h, d);
+          const mesh = new THREE.Mesh(geo, buildingMat);
+          mesh.position.set(x, h/2, z);
+          scene.add(mesh);
+          buildings.push(mesh);
+
+          // Добавляем "окна" (простые кубики)
+          const windowsCount = Math.floor(h * 2);
+          for(let w=0; w<windowsCount; w++) {
+             const wGeo = new THREE.BoxGeometry(2, 1, 1);
+             const wMesh = new THREE.Mesh(wGeo, windowMat);
+             wMesh.position.set(x + w*2, w*2, z); // Упрощенно
+             scene.add(wMesh);
+          }
+        }
+
+        // --- МАШИНА ИГРОКА ---
+        const carGeo = new THREE.BoxGeometry(2, 1, 4);
+        const carMat = new THREE.MeshStandardMaterial({ color: 0x00ffff }); // Неоновая машина
+        playerCar = new THREE.Mesh(carGeo, carMat);
+        playerCar.position.set(0, 0.5, 0);
+        scene.add(playerCar);
+
+        // --- УПРАВЛЕНИЕ ---
+        const touchStart = (e) => {
+          const x = e.touches.clientX;
+          if (x < window.innerWidth / 2) isLeftPressed = true;
+          else isRightPressed = true;
+        };
+        const touchEnd = () => {
+          isLeftPressed = false;
+          isRightPressed = false;
+        };
+        const touchMove = (e) => {
+          e.preventDefault();
+          const x = e.touches.clientX;
+          isLeftPressed = x < window.innerWidth / 2;
+          isRightPressed = x >= window.innerWidth / 2;
+        };
+
+        document.addEventListener('touchstart', touchStart, {passive: false});
+        document.addEventListener('touchend', touchEnd);
+        document.addEventListener('touchmove', touchMove, {passive: false});
+
+        // Кнопки мыши для ПК (если тестируешь на компьютере)
+        document.getElementById('btn-left').addEventListener('mousedown', () => isLeftPressed = true);
+        document.getElementById('btn-left').addEventListener('mouseup', () => isLeftPressed = false);
+        document.getElementById('btn-right').addEventListener('mousedown', () => isRightPressed = true);
+        document.getElementById('btn-right').addEventListener('mouseup', () => isRightPressed = false);
+
+        // --- РЕНДЕРИНГ ---
+        renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.body.appendChild(renderer.domElement);
+
+        animate();
       }
-      bindHold('btn-left', -1);
-      bindHold('btn-right', 1);
 
-      // Руль пальцем по половинам экрана
-      const half = window.innerWidth / 2;
-      renderer.domElement.addEventListener('touchstart', (e) => {
-        steer = e.touches[0].clientX < half ? -1 : 1;
-      });
-      renderer.domElement.addEventListener('touchend', () => steer = 0);
+      function spawnTraffic() {
+        const carGeo = new THREE.BoxGeometry(2, 1, 4);
+        const carMat = new THREE.MeshStandardMaterial({ color: Math.random() * 0xffffff });
+        const car = new THREE.Mesh(carGeo, carMat);
+        
+        // Случайная полоса
+        const lane = Math.floor(Math.random() * config.laneCount);
+        const direction = Math.random() > 0.5 ? 1 : -1; // В одну или другую сторону
+        
+        car.position.x = (lane - config.laneCount/2 + 0.5) * config.roadWidth * direction;
+        car.position.z = -roadLength / 2 + (Math.random() * 200);
+        car.position.y = 0.5;
+        
+        // Поворот машины в сторону движения
+        if (direction === -1) car.rotation.y = Math.PI;
 
-      // ===== HUD =====
-      const hudSpeed = document.getElementById('hud-speed');
-      const hudDist = document.getElementById('hud-dist');
-      const hudCrashes = document.getElementById('hud-crashes');
-
-      // ===== ЦИКЛ =====
-      let prevTime = performance.now();
+        car.userData = { speed: 60 + Math.random() * 20, direction: direction };
+        scene.add(car);
+        trafficCars.push(car);
+      }
 
       function animate() {
         requestAnimationFrame(animate);
-        const now = performance.now();
-        const delta = Math.min((now - prevTime) / 1000, 0.1);
-        prevTime = now;
+        gameTime++;
 
-        // Движение вперёд
-        const worldSpeed = speed / 3.6; // м/с
-        player.position.z -= worldSpeed * delta;
-        distance += worldSpeed * delta;
+        // Логика дороги (изгиб)
+        // Создаем эффект изгиба дороги через смещение геометрии или просто двигаем камеру относительно дороги
+        // Для простоты в этом коде мы будем двигать саму дорогу и объекты относительно игрока
+        
+        // Ускорение
+        if (config.speed < config.maxSpeed) config.speed += config.acceleration;
+        
+        // Торможение при поворотах
+        if (isLeftPressed || isRightPressed) {
+          config.speed *= 0.98;
+        }
 
-        // Рулёжка
-        player.position.x += steer * worldSpeed * 0.7 * delta;
-        player.position.x = Math.max(-6, Math.min(6, player.position.x));
-        player.rotation.z = -steer * 0.15;
+        // Поворот
+        if (isLeftPressed) config.playerPos.x -= config.steerAngle * 2;
+        if (isRightPressed) config.playerPos.x += config.steerAngle * 2;
 
-        // Камера позади машины
-        camera.position.set(player.position.x * 0.5, 5.5, player.position.z + 11);
-        camera.lookAt(player.position.x, 1.5, player.position.z - 10);
+        // Ограничение выезда за дорогу
+        const maxX = (config.roadWidth * config.laneCount / 2) - 1;
+        config.playerPos.x = Math.max(-maxX, Math.min(maxX, config.playerPos.x));
 
-        // Разгон, если не бьёшься
-        speed = Math.min(160, speed + 8 * delta);
+        // Позиция игрока
+        playerCar.position.x = config.playerPos.x;
+        playerCar.position.z = 0; // Игрок всегда в центре Z
 
-        // Двигаем встречные машины навстречу
-        for (const c of traffic) {
-          c.position.z += (worldSpeed * 0.8 + 15) * delta;
+        // Движение мира (дорога, здания, трафик)
+        const moveZ = -config.speed;
+        
+        // Двигаем дорогу
+        roadMesh.position.z += moveZ;
+        // Если дорога уехала, возвращаем её (бесконечный цикл)
+        if (roadMesh.position.z > roadLength / 2) roadMesh.position.z = -roadLength / 2;
 
-          // Столкновение
-          if (Math.abs(c.position.x - player.position.x) < 2.4 &&
-              Math.abs(c.position.z - player.position.z) < 4.5) {
+        // Двигаем здания
+        buildings.forEach(b => {
+          b.position.z += moveZ;
+          if (b.position.z > 50) b.position.z = -roadLength;
+        });
+
+        // Трафик
+        if (gameTime % 60 === 0) spawnTraffic(); // Спавн каждые ~2 секунды
+
+        trafficCars.forEach((car, index) => {
+          const carSpeed = car.userData.speed;
+          const dir = car.userData.direction;
+          
+          // Движение машины
+          car.position.z += moveZ * dir;
+          
+          // Проверка на вылет
+          if (dir === 1 && car.position.z > roadLength / 2) {
+            scene.remove(car);
+            trafficCars.splice(index, 1);
+          }
+          if (dir === -1 && car.position.z < -roadLength / 2) {
+            scene.remove(car);
+            trafficCars.splice(index, 1);
+          }
+
+          // Коллизия (упрощенная)
+          const dist = Math.sqrt(Math.pow(car.position.x - config.playerPos.x, 2) + Math.pow(car.position.z, 2));
+          if (dist < 3) {
             crashes++;
-            speed = 30;
-            c.position.z = player.position.z - 200 - Math.random() * 80;
-            c.position.x = [-3.5, 0, 3.5][Math.floor(Math.random() * 3)];
+            document.getElementById('crashes').innerText = crashes;
+            config.speed = Math.max(0, config.speed - 20); // Удар сбрасывает скорость
+            // Можно добавить эффект тряски камеры здесь
           }
+        });
 
-          // Проехали мимо — респавн впереди
-          if (c.position.z > player.position.z + 20) {
-            c.position.z = player.position.z - 200 - Math.random() * 100;
-            c.position.x = [-3.5, 0, 3.5][Math.floor(Math.random() * 3)];
-          }
-        }
+        // Камера следует за игроком (но с небольшим отставанием для эффекта скорости)
+        camera.position.x = config.playerPos.x * 0.5;
+        camera.position.z = config.playerPos.z - 8 + (config.speed * 0.1);
+        camera.lookAt(config.playerPos.x, 1, config.playerPos.z + 10);
 
-        // Периодически добавляем машины
-        if (traffic.length < 14 && Math.random() < delta) spawnCar();
-
-        // Мир бесконечный: двигаем дорогу и объекты под игрока
-        const base = Math.floor(player.position.z / 400) * 400;
-        road.position.z = base - 150;
-        sideL.position.z = base - 150;
-        sideR.position.z = base - 150;
-        for (const b of buildings) {
-          if (b.position.z > player.position.z + 30) b.position.z -= 400;
-        }
-
-        // HUD
-        hudSpeed.textContent = Math.round(speed) + ' км/ч';
-        hudDist.textContent = Math.round(distance) + ' м';
-        hudCrashes.textContent = crashes;
+        // Счетчик дистанции
+        distance += config.speed * 0.01;
+        document.getElementById('dist').innerText = Math.floor(distance);
+        document.getElementById('spd').innerText = Math.floor(config.speed);
 
         renderer.render(scene, camera);
       }
-      animate();
+
+      init();
     </script>
   </body>
 </html>
