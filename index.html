@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Майами-7: Обновление 0.6 — Домой</title>
+    <title>Майами-7: Домой</title>
     <style>
       body { margin: 0; overflow: hidden; background: #0d0618; font-family: Arial, sans-serif; }
       canvas { display: block; }
@@ -70,7 +70,7 @@
   <body>
     <div id="hud">
       <span class="big" id="hud-speed">0 км/ч</span><br>
-      Деньги: <span class="money" id="hud-money">$0</span>
+      Деньги: <span class="money" id="hud-money">\$0</span>
     </div>
     <div id="objective">МИССИЯ «ДОМОЙ»: Довези Джека до гаража по метке</div>
     <div id="controls">
@@ -82,7 +82,7 @@
     <div class="screen hidden" id="win">
       <h2>МИССИЯ ВЫПОЛНЕНА!</h2>
       <div class="line">Ты дома. Гараж в гетто теперь твоя «нора». Грей позвонит, когда будет дело.</div>
-      <div class="line" style="color:#7CFC00">+ $300</div>
+      <div class="line" style="color:#7CFC00">+ \$300</div>
       <button class="bigbtn" id="free-btn">СВОБОДНАЯ ЕЗДА</button>
     </div>
 
@@ -98,7 +98,7 @@
       function saveGame() {
         try { localStorage.setItem('miami7_save', JSON.stringify({ money: money })); } catch (e) {}
       }
-      document.getElementById('hud-money').textContent = '$' + money;
+      document.getElementById('hud-money').textContent = '\$' + money;
 
       // ===== СОСТОЯНИЕ =====
       const objectiveEl = document.getElementById('objective');
@@ -129,7 +129,7 @@
       scene.add(moon);
 
       const starGeo = new THREE.BufferGeometry();
-      const starPos = [];
+      const starPos = ;
       for (let i = 0; i < 400; i++) {
         starPos.push((Math.random() - 0.5) * 600, Math.random() * 200 + 40, (Math.random() - 0.5) * 600);
       }
@@ -164,7 +164,7 @@
       scene.add(edgeR);
 
       const dashMat = new THREE.MeshBasicMaterial({ color: 0xf5d76e });
-      const dashes = [];
+      const dashes = ;
       for (let i = 0; i < 40; i++) {
         const d = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 3), dashMat);
         d.rotation.x = -Math.PI / 2;
@@ -192,7 +192,7 @@
         return new THREE.CanvasTexture(cv);
       }
       const windowTextures = [makeWindowTexture(), makeWindowTexture(), makeWindowTexture()];
-      const buildings = [];
+      const buildings = ;
       for (let i = 0; i < 50; i++) {
         const side = Math.random() < 0.5 ? -1 : 1;
         const w = 6 + Math.random() * 10;
@@ -216,7 +216,7 @@
       // ===== ФОНАРИ =====
       const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x333344 });
       const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0 });
-      const lamps = [];
+      const lamps = ;
       for (let i = 0; i < 20; i++) {
         const side = i % 2 === 0 ? -1 : 1;
         const lamp = new THREE.Group();
@@ -234,7 +234,7 @@
       // ===== ПАЛЬМЫ =====
       const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a });
       const leafMat = new THREE.MeshStandardMaterial({ color: 0x0f7a3d });
-      const palms = [];
+      const palms = ;
       for (let i = 0; i < 30; i++) {
         const side = Math.random() < 0.5 ? -1 : 1;
         const palm = new THREE.Group();
@@ -256,14 +256,14 @@
       // ===== МАШИНЫ =====
       function makeCar(color, isPlayer) {
         const g = new THREE.Group();
-        const wheels = [];
+        const wheels = ;
         const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 10);
         const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
         const spots = [[-1.05, -1.5], [1.05, -1.5], [-1.05, 1.5], [1.05, 1.5]];
         for (const s of spots) {
           const w = new THREE.Mesh(wheelGeo, wheelMat);
           w.rotation.z = Math.PI / 2;
-          w.position.set(s[0], 0.45, s[1]);
+          w.position.set(s, 0.45, s);
           g.add(w);
           wheels.push(w);
         }
@@ -315,7 +315,7 @@
       const player = makeCar(0x00e5ff, true);
       scene.add(player);
 
-      const traffic = [];
+      const traffic = ;
       const trafficColors = [0xff2d95, 0xffb347, 0x00ff9f, 0x9d4edd, 0xcc2222];
       function spawnCar() {
         const oncoming = Math.random() < 0.5;
@@ -405,7 +405,7 @@
 
       const half = window.innerWidth / 2;
       renderer.domElement.addEventListener('touchstart', (e) => {
-        steer = e.touches[0].clientX < half ? -1 : 1;
+        steer = e.touches.clientX < half ? -1 : 1;
       });
       renderer.domElement.addEventListener('touchend', () => { steer = 0; });
 
@@ -430,7 +430,7 @@
       function completeHome() {
         gameState = 'FREE';
         money += 300;
-        document.getElementById('hud-money').textContent = '$' + money;
+        document.getElementById('hud-money').textContent = '\$' + money;
         saveGame();
         beacon.visible = false;
         objectiveEl.textContent = 'Свободная езда';
@@ -475,8 +475,8 @@
           jack.position.x = Math.max(-9, Math.min(9, jack.position.x));
           jack.rotation.y = steer * -0.4;
           walkPhase += delta * 10;
-          jack.userData.legs[0].rotation.x = Math.sin(walkPhase) * 0.6;
-          jack.userData.legs[1].rotation.x = -Math.sin(walkPhase) * 0.6;
+          jack.userData.legs.rotation.x = Math.sin(walkPhase) * 0.6;
+          jack.userData.legs.rotation.x = -Math.sin(walkPhase) * 0.6;
 
           camera.position.set(jack.position.x, 4, jack.position.z + 8);
           camera.lookAt(jack.position.x, 1.5, jack.position.z - 5);
@@ -503,21 +503,26 @@
           if (p.position.z > anchor.z + 30) p.position.z -= 380;
         }
         for (const l of lamps) {
-          if (l.position.z > anchor.z + 20) l.position.z -= 380;
+          if (l.position.z > anchor.z + 50) l.position.z -= 400;
+        }
+        
+        // Проверка миссии
+        if (gameState === 'MISSION_HOME' && !onFoot) {
+          if (player.position.z < GARAGE_Z + 20) {
+             // Подъезжаем к гаражу
+             objectiveEl.textContent = "Припаркуйся у гаража и выйди из машины";
+          }
+        }
+        if (gameState === 'MISSION_HOME' && onFoot) {
+          if (Math.abs(jack.position.z - GARAGE_Z) < 10 && Math.abs(jack.position.x - garage.position.x) < 6) {
+            completeHome();
+          }
         }
 
-        // Трафик
-        for (const c of traffic) {
-          const rel = c.userData.oncoming ? speed / 3.6 + 10 : (speed / 3.6) * 0.45;
-          c.position.z += rel * delta;
-          for (const w of c.userData.wheels) w.rotation.x -= rel * delta * 2;
-
-          if (!onFoot &&
-              Math.abs(c.position.x - player.position.x) < 2.3 &&
-              Math.abs(c.position.z - player.position.z) < 4.4) {
-            speed = 30;
-            c.position.z = anchor.z - 200 - Math.random() * 120;
-          }
-          if (c.position.z > anchor.z + 25) {
-            c.position.z = anchor.z - 200 - Math.random() * 120;
-     
+        renderer.render(scene, camera);
+      }
+      animate();
+    </script>
+  </body>
+  </html>
+  
