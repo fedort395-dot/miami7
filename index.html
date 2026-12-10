@@ -1,528 +1,392 @@
 <!DOCTYPE html>
-<html>
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Майами-7: Домой</title>
-    <style>
-      body { margin: 0; overflow: hidden; background: #0d0618; font-family: Arial, sans-serif; }
-      canvas { display: block; }
-      #hud {
-        position: absolute; top: 10px; left: 10px;
-        color: #fff; pointer-events: none;
-        text-shadow: 2px 2px 0 #000;
-        font-size: 18px; line-height: 1.5;
-        z-index: 10;
-      }
-      #hud .big { font-size: 26px; color: #ff2d95; }
-      #hud .money { color: #7CFC00; }
-      #objective {
-        position: absolute; top: 10px; right: 10px;
-        color: #ffd700; text-shadow: 2px 2px 0 #000;
-        font-size: 14px; text-align: right;
-        pointer-events: none; max-width: 55%;
-        z-index: 10;
-      }
-      #controls {
-        position: absolute; bottom: 20px; width: 100%;
-        display: flex; justify-content: space-between; align-items: center;
-        padding: 0 30px; box-sizing: border-box;
-        pointer-events: none;
-        z-index: 10;
-      }
-      .btn {
-        width: 90px; height: 90px;
-        background: rgba(255, 45, 149, 0.35);
-        border: 2px solid rgba(255, 45, 149, 0.8);
-        border-radius: 50%;
-        display: flex; align-items: center; justify-content: center;
-        color: white; font-weight: bold; font-size: 30px;
-        pointer-events: auto; user-select: none; -webkit-user-select: none;
-      }
-      .btn:active { background: rgba(255, 45, 149, 0.7); }
-      .btn.small {
-        width: 76px; height: 76px; font-size: 13px;
-        background: rgba(0, 229, 255, 0.3);
-        border: 2px solid rgba(0, 229, 255, 0.8);
-      }
-      .screen {
-        position: absolute; top: 0; left: 0;
-        width: 100%; height: 100%;
-        background: rgba(10, 5, 20, 0.95);
-        display: flex; flex-direction: column;
-        align-items: center; justify-content: center;
-        color: #fff; text-align: center;
-        padding: 20px; box-sizing: border-box;
-        z-index: 100;
-      }
-      .line { font-size: 21px; line-height: 1.4; max-width: 90%; }
-      .screen h2 { color: #ffd700; font-size: 30px; }
-      .bigbtn {
-        margin-top: 30px;
-        background: #ff2d95; color: #fff;
-        border: none; border-radius: 10px;
-        padding: 16px 40px; font-size: 20px; font-weight: bold;
-        pointer-events: auto;
-      }
-      .hidden { display: none; }
-    </style>
-  </head>
-  <body>
-    <div id="hud">
-      <span class="big" id="hud-speed">0 км/ч</span><br>
-      Деньги: <span class="money" id="hud-money">\$0</span>
-    </div>
-    <div id="objective">МИССИЯ «ДОМОЙ»: Довези Джека до гаража по метке</div>
-    <div id="controls">
-      <div class="btn" id="btn-left">←</div>
-      <div class="btn small" id="btn-exit">ВЫЙТИ</div>
-      <div class="btn" id="btn-right">→</div>
-    </div>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>GTA Web: Realism Edition</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Arial',sans-serif; touch-action:none; user-select:none; }
+  canvas { display:block; }
+  
+  #hud { position:fixed; top:15px; left:15px; color:#fff; font-size:16px; font-weight:bold; text-shadow:2px 2px 0 #000; z-index:100; line-height:1.5; pointer-events:none;}
+  #mission { background:rgba(0,0,0,0.6); padding:8px 12px; border-left:4px solid #ffcc00; margin-bottom:10px; font-size:14px;}
+  
+  #minimap { position:fixed; top:15px; right:15px; width:130px; height:130px; border-radius:50%; border:3px solid rgba(0,0,0,0.8); box-shadow:0 0 10px rgba(0,0,0,0.8); z-index:100; background:#222; cursor:pointer; pointer-events:auto;}
+  
+  /* Меню оружия */
+  #weapon-menu { position:fixed; top:15px; left:50%; transform:translateX(-50%); display:flex; gap:10px; z-index:100; pointer-events:auto;}
+  .wpn-btn { width:50px; height:50px; border-radius:10px; background:rgba(0,0,0,0.5); border:2px solid #555; color:#fff; font-size:24px; display:flex; justify-content:center; align-items:center; cursor:pointer; }
+  .wpn-btn.active { border-color:#ffcc00; background:rgba(255,204,0,0.3); }
 
-    <div class="screen hidden" id="win">
-      <h2>МИССИЯ ВЫПОЛНЕНА!</h2>
-      <div class="line">Ты дома. Гараж в гетто теперь твоя «нора». Грей позвонит, когда будет дело.</div>
-      <div class="line" style="color:#7CFC00">+ \$300</div>
-      <button class="bigbtn" id="free-btn">СВОБОДНАЯ ЕЗДА</button>
-    </div>
+  #touch-controls { position:fixed; inset:0; z-index:200; pointer-events:none; display:none; }
+  #car-controls { display:none; }
+  .btn-steer { position:absolute; bottom:20px; width:80px; height:80px; border-radius:20px; background:rgba(255,255,255,0.15); border:2px solid rgba(255,255,255,0.5); color:#fff; font-size:40px; display:flex; justify-content:center; align-items:center; pointer-events:auto; backdrop-filter: blur(4px); }
+  #btn-left { left:20px; } #btn-right { left:120px; }
+  .btn-steer:active { background:rgba(255,255,255,0.4); }
+  .btn-action { position:absolute; border-radius:50%; border:2px solid #fff; color:#fff; font-weight:bold; display:flex; justify-content:center; align-items:center; pointer-events:auto; box-shadow:0 4px 10px rgba(0,0,0,0.5); font-size:16px; user-select:none;}
+  #btn-gas { bottom:20px; right:20px; width:90px; height:90px; background:rgba(0,200,0,0.6); }
+  #btn-brake { bottom:20px; right:130px; width:80px; height:80px; background:rgba(200,0,0,0.6); }
+  #btn-exit { bottom:130px; right:20px; width:70px; height:70px; background:rgba(50,100,255,0.6); font-size:14px; }
+  #btn-fire { bottom:130px; right:110px; width:70px; height:70px; background:rgba(255,100,0,0.8); font-size:30px;}
+  
+  #foot-controls { display:none; }
+  #joystick-area { position:absolute; bottom:20px; left:20px; width:140px; height:140px; border-radius:50%; background:rgba(255,255,255,0.1); border:2px solid rgba(255,255,255,0.3); pointer-events:auto; }
+  #joystick-knob { position:absolute; top:50%; left:50%; width:65px; height:65px; border-radius:50%; background:rgba(255,255,255,0.5); transform:translate(-50%,-50%); box-shadow:0 0 10px rgba(0,0,0,0.5); pointer-events:none; }
+  #btn-enter-car { bottom:20px; right:20px; width:90px; height:90px; background:rgba(255,165,0,0.8); font-size:14px; display:none; border:3px solid #ffaa00; }
 
-    <script type="module">
-      import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+  /* Полная карта */
+  #full-map { position:fixed; inset:0; background:rgba(0,0,0,0.9); z-index:1000; display:none; justify-content:center; align-items:center; }
+  #full-map canvas { border:2px solid #555; box-shadow:0 0 50px rgba(0,0,0,0.8); max-width:95%; max-height:95%; }
+  #close-map { position:absolute; top:20px; right:20px; color:#fff; font-size:30px; cursor:pointer; background:rgba(0,0,0,0.5); padding:5px 15px; border-radius:10px; border:1px solid #555;}
 
-      // ===== СОХРАНЕНИЕ =====
-      let money = 0;
-      try {
-        const save = JSON.parse(localStorage.getItem('miami7_save') || '{}');
-        money = save.money || 0;
-      } catch (e) {}
-      function saveGame() {
-        try { localStorage.setItem('miami7_save', JSON.stringify({ money: money })); } catch (e) {}
-      }
-      document.getElementById('hud-money').textContent = '\$' + money;
+  /* Эффекты */
+  #damage-overlay { position:fixed; inset:0; background:radial-gradient(circle, transparent 50%, rgba(255,0,0,0.5) 100%); opacity:0; pointer-events:none; z-index:50; transition:opacity 0.2s; }
+  #wasted-screen { position:fixed; inset:0; background:#000; color:#a00; display:none; flex-direction:column; justify-content:center; align-items:center; z-index:2000; font-family:'Impact',sans-serif; font-size:80px; letter-spacing:5px; }
+  #wasted-screen span { font-size:20px; color:#fff; margin-top:20px; font-family:'Arial'; }
 
-      // ===== СОСТОЯНИЕ =====
-      const objectiveEl = document.getElementById('objective');
-      let gameState = 'MISSION_HOME'; // MISSION_HOME | FREE
-      let stepHome = 1; // 1 - ехать до гаража, 2 - выйти и войти
-      let onFoot = false;
+  #start-screen { position:fixed; inset:0; background:#111; z-index:3000; display:flex; flex-direction:column; justify-content:center; align-items:center; color:#fff; }
+  #start-screen h1 { color:#ff0055; font-size:40px; margin-bottom:20px; text-shadow:0 0 20px #ff0055;}
+  #start-btn { padding:15px 50px; font-size:22px; background:#ff0055; color:#fff; border:none; border-radius:10px; cursor:pointer; font-weight:bold; }
+</style>
+</head>
+<body>
 
-      // ===== СЦЕНА =====
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x0d0618);
-      scene.fog = new THREE.Fog(0x0d0618, 40, 180);
+<div id="start-screen">
+  <h1>GTA: REALISM</h1>
+  <p style="margin-bottom:20px; color:#aaa;">Кулак, Пистолет, Автомат • Полиция • День/Ночь</p>
+  <button id="start-btn">ИГРАТЬ</button>
+</div>
 
-      const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 800);
-      const renderer = new THREE.WebGLRenderer({ antialias: true });
-      renderer.setSize(window.innerWidth, window.innerHeight);
-      document.body.appendChild(renderer.domElement);
+<div id="hud">
+  <div id="mission">🏠 Иди домой (желтая метка на карте)</div>
+  💰 <span id="money">500</span> &nbsp; ❤️ <span id="hp">100</span><br>
+  <span id="wanted" style="color:#ffcc00; font-size:22px; letter-spacing:2px;"></span>
+</div>
 
-      scene.add(new THREE.HemisphereLight(0x8899ff, 0x1a0b2e, 1.0));
-      const moonLight = new THREE.DirectionalLight(0x99bbff, 0.9);
-      moonLight.position.set(20, 60, -80);
-      scene.add(moonLight);
+<div id="weapon-menu">
+  <div class="wpn-btn active" data-w="fist">✊</div>
+  <div class="wpn-btn" data-w="pistol">🔫</div>
+  <div class="wpn-btn" data-w="rifle">💥</div>
+</div>
 
-      const moon = new THREE.Mesh(
-        new THREE.SphereGeometry(9, 24, 24),
-        new THREE.MeshBasicMaterial({ color: 0xddddff })
-      );
-      moon.position.set(60, 55, -150);
-      scene.add(moon);
+<canvas id="minimap" width="130" height="130"></canvas>
 
-      const starGeo = new THREE.BufferGeometry();
-      const starPos = ;
-      for (let i = 0; i < 400; i++) {
-        starPos.push((Math.random() - 0.5) * 600, Math.random() * 200 + 40, (Math.random() - 0.5) * 600);
-      }
-      starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPos, 3));
-      const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 1.2 }));
-      scene.add(stars);
+<div id="touch-controls">
+  <div id="car-controls">
+    <div id="btn-left" class="btn-steer">◀</div>
+    <div id="btn-right" class="btn-steer">▶</div>
+    <div id="btn-brake" class="btn-action">STOP</div>
+    <div id="btn-gas" class="btn-action">GAS</div>
+    <div id="btn-fire" class="btn-action">🔥</div>
+    <div id="btn-exit" class="btn-action">ВЫЙТИ</div>
+  </div>
+  <div id="foot-controls">
+    <div id="joystick-area"><div id="joystick-knob"></div></div>
+    <div id="btn-enter-car" class="btn-action">УГНАТЬ</div>
+    <div id="btn-fire-foot" class="btn-action" style="bottom:130px; right:20px; width:80px; height:80px; background:rgba(255,100,0,0.8); font-size:30px; display:flex;">🔥</div>
+  </div>
+</div>
 
-      // ===== ДОРОГА =====
-      const ROAD_W = 14;
-      const asphalt = new THREE.Mesh(
-        new THREE.PlaneGeometry(ROAD_W, 500),
-        new THREE.MeshStandardMaterial({ color: 0x15151d, roughness: 0.9 })
-      );
-      asphalt.rotation.x = -Math.PI / 2;
-      scene.add(asphalt);
+<div id="damage-overlay"></div>
+<div id="wasted-screen">WASTED<span>Возрождение в больнице...</span></div>
 
-      const sideMat = new THREE.MeshStandardMaterial({ color: 0x241436 });
-      const grassL = new THREE.Mesh(new THREE.PlaneGeometry(300, 500), sideMat);
-      grassL.rotation.x = -Math.PI / 2;
-      grassL.position.x = -150 - ROAD_W / 2;
-      scene.add(grassL);
-      const grassR = grassL.clone();
-      grassR.position.x = 150 + ROAD_W / 2;
-      scene.add(grassR);
+<div id="full-map">
+  <canvas id="map-canvas" width="800" height="800"></canvas>
+  <div id="close-map">✖</div>
+</div>
 
-      const edgeMat = new THREE.MeshBasicMaterial({ color: 0xff2d95 });
-      const edgeL = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 500), edgeMat);
-      edgeL.position.set(-ROAD_W / 2 - 0.2, 0.1, -180);
-      scene.add(edgeL);
-      const edgeR = edgeL.clone();
-      edgeR.position.x = ROAD_W / 2 + 0.2;
-      scene.add(edgeR);
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ============================================================
+// 1. БАЗА, СВЕТ, ЗВУК
+// ============================================================
+const isTouch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xaaccff, 100, 600); 
 
-      const dashMat = new THREE.MeshBasicMaterial({ color: 0xf5d76e });
-      const dashes = ;
-      for (let i = 0; i < 40; i++) {
-        const d = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 3), dashMat);
-        d.rotation.x = -Math.PI / 2;
-        d.position.y = 0.02;
-        scene.add(d);
-        dashes.push(d);
-      }
+// Звук (Web Audio API)
+let audioCtx = null;
+function initAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+}
+function playSound(type, freq=440, duration=0.1) {
+  if (!audioCtx) return;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  if (type === 'shot') { osc.type='square'; osc.frequency.setValueAtTime(150, audioCtx.currentTime); gain.gain.setValueAtTime(0.2, audioCtx.currentTime); }
+  else if (type === 'hit') { osc.type='sawtooth'; osc.frequency.setValueAtTime(80, audioCtx.currentTime); gain.gain.setValueAtTime(0.1, audioCtx.currentTime); }
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+  osc.start(); osc.stop(audioCtx.currentTime + duration);
+}
 
-      // ===== НЕБОСКРЁБЫ С ОКНАМИ =====
-      function makeWindowTexture() {
-        const cv = document.createElement('canvas');
-        cv.width = 128; cv.height = 256;
-        const ctx = cv.getContext('2d');
-        ctx.fillStyle = '#12081f';
-        ctx.fillRect(0, 0, 128, 256);
-        const cols = ['#ffd700', '#ff2d95', '#00e5ff', '#ffffff', '#ff9a00'];
-        for (let y = 0; y < 16; y++) {
-          for (let x = 0; x < 8; x++) {
-            if (Math.random() < 0.55) {
-              ctx.fillStyle = cols[Math.floor(Math.random() * cols.length)];
-              ctx.fillRect(8 + x * 15, 8 + y * 15, 9, 9);
-            }
-          }
-        }
-        return new THREE.CanvasTexture(cv);
-      }
-      const windowTextures = [makeWindowTexture(), makeWindowTexture(), makeWindowTexture()];
-      const buildings = ;
-      for (let i = 0; i < 50; i++) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        const w = 6 + Math.random() * 10;
-        const h = 15 + Math.random() * 45;
-        const d = 6 + Math.random() * 10;
-        const x = side * (16 + Math.random() * 60);
-        const z = -Math.random() * 380;
-        const mat = new THREE.MeshStandardMaterial({
-          color: 0x2a2a3a,
-          map: windowTextures[i % 3],
-          emissive: 0xffffff,
-          emissiveMap: windowTextures[i % 3],
-          emissiveIntensity: 0.7
-        });
-        const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-        b.position.set(x, h / 2, z);
-        scene.add(b);
-        buildings.push(b);
-      }
+const camera = new THREE.PerspectiveCamera(75, innerWidth/innerHeight, 0.1, 2000);
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setSize(innerWidth, innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
 
-      // ===== ФОНАРИ =====
-      const lampPoleMat = new THREE.MeshStandardMaterial({ color: 0x333344 });
-      const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xfff2b0 });
-      const lamps = ;
-      for (let i = 0; i < 20; i++) {
-        const side = i % 2 === 0 ? -1 : 1;
-        const lamp = new THREE.Group();
-        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.15, 7, 6), lampPoleMat);
-        pole.position.y = 3.5;
-        lamp.add(pole);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 8), lampBulbMat);
-        bulb.position.set(side * 0.8, 7, 0);
-        lamp.add(bulb);
-        lamp.position.set(side * (ROAD_W / 2 + 1), 0, -i * 40 - 20);
-        scene.add(lamp);
-        lamps.push(lamp);
-      }
+// Свет (Динамический день/ночь)
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 0.6);
+scene.add(hemiLight);
+const sun = new THREE.DirectionalLight(0xfff5e6, 1.2);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -150; sun.shadow.camera.right = 150;
+sun.shadow.camera.top = 150; sun.shadow.camera.bottom = -150;
+scene.add(sun); scene.add(sun.target);
 
-      // ===== ПАЛЬМЫ =====
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5a3a1a });
-      const leafMat = new THREE.MeshStandardMaterial({ color: 0x0f7a3d });
-      const palms = ;
-      for (let i = 0; i < 30; i++) {
-        const side = Math.random() < 0.5 ? -1 : 1;
-        const palm = new THREE.Group();
-        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.45, 7, 6), trunkMat);
-        trunk.position.y = 3.5;
-        palm.add(trunk);
-        for (let j = 0; j < 5; j++) {
-          const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.5, 4, 4), leafMat);
-          leaf.position.set(Math.cos(j * 1.26) * 1.6, 7.3, Math.sin(j * 1.26) * 1.6);
-          leaf.rotation.z = Math.cos(j * 1.26) * 0.9;
-          leaf.rotation.x = -Math.sin(j * 1.26) * 0.9;
-          palm.add(leaf);
-        }
-        palm.position.set(side * (9.5 + Math.random() * 4), 0, -Math.random() * 380);
-        scene.add(palm);
-        palms.push(palm);
-      }
+// ============================================================
+// 2. КАРТА И МИР (В 2 РАЗА БОЛЬШЕ)
+// ============================================================
+const buildings = []; 
+const gridN = 20; // Огромная карта (41x41)
+const cellSize = 100;
+const roadWidth = 30;
+const riverHalfZ = 100; // Широкая река
+const roadX = []; 
+for (let i = -gridN; i <= gridN; i++) roadX.push(i * cellSize);
 
-      // ===== МАШИНЫ =====
-      function makeCar(color, isPlayer) {
-        const g = new THREE.Group();
-        const wheels = ;
-        const wheelGeo = new THREE.CylinderGeometry(0.45, 0.45, 0.35, 10);
-        const wheelMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
-        const spots = [[-1.05, -1.5], [1.05, -1.5], [-1.05, 1.5], [1.05, 1.5]];
-        for (const s of spots) {
-          const w = new THREE.Mesh(wheelGeo, wheelMat);
-          w.rotation.z = Math.PI / 2;
-          w.position.set(s, 0.45, s);
-          g.add(w);
-          wheels.push(w);
-        }
-        const body = new THREE.Mesh(
-          new THREE.BoxGeometry(2, 0.9, 4.5),
-          new THREE.MeshStandardMaterial({ color: color, roughness: 0.4, metalness: 0.3 })
-        );
-        body.position.y = 1.0;
-        g.add(body);
-        const cabin = new THREE.Mesh(
-          new THREE.BoxGeometry(1.7, 0.75, 2.1),
-          new THREE.MeshStandardMaterial({ color: 0x0a0a14, roughness: 0.2 })
-        );
-        cabin.position.set(0, 1.75, 0.2);
-        g.add(cabin);
-        for (const fx of [-0.7, 0.7]) {
-          const hl = new THREE.Mesh(
-            new THREE.SphereGeometry(0.17, 8, 8),
-            new THREE.MeshBasicMaterial({ color: 0xffffcc })
-          );
-          hl.position.set(fx, 1.0, -2.3);
-          g.add(hl);
-          const tl = new THREE.Mesh(
-            new THREE.SphereGeometry(0.15, 8, 8),
-            new THREE.MeshBasicMaterial({ color: 0xff2222 })
-          );
-          tl.position.set(fx, 1.0, 2.3);
-          g.add(tl);
-        }
-        if (isPlayer) {
-          const spoiler = new THREE.Mesh(
-            new THREE.BoxGeometry(1.9, 0.12, 0.5),
-            new THREE.MeshStandardMaterial({ color: 0x0088aa })
-          );
-          spoiler.position.set(0, 1.7, 2.1);
-          g.add(spoiler);
-        }
-        const shadow = new THREE.Mesh(
-          new THREE.CircleGeometry(1.6, 16),
-          new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35 })
-        );
-        shadow.rotation.x = -Math.PI / 2;
-        shadow.position.y = 0.03;
-        g.add(shadow);
-        g.userData.wheels = wheels;
-        return g;
-      }
+// Текстура асфальта
+const asphaltCv = document.createElement('canvas'); asphaltCv.width = asphaltCv.height = 128;
+const aCtx = asphaltCv.getContext('2d'); aCtx.fillStyle = '#2a2a2a'; aCtx.fillRect(0,0,128,128);
+for (let i = 0; i < 1500; i++) { aCtx.fillStyle = Math.random()>0.5?'#333':'#111'; aCtx.fillRect(Math.random()*128, Math.random()*128, 2, 2); }
+const asphaltTex = new THREE.CanvasTexture(asphaltCv); asphaltTex.wrapS = asphaltTex.wrapT = THREE.RepeatWrapping; asphaltTex.repeat.set(200, 200);
 
-      const player = makeCar(0x00e5ff, true);
-      scene.add(player);
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(5000, 5000), new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.9 }));
+ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
-      const traffic = ;
-      const trafficColors = [0xff2d95, 0xffb347, 0x00ff9f, 0x9d4edd, 0xcc2222];
-      function spawnCar() {
-        const oncoming = Math.random() < 0.5;
-        const c = makeCar(trafficColors[Math.floor(Math.random() * trafficColors.length)], false);
-        const x = oncoming ? -3.5 : 3.5;
-        c.position.set(x, 0, player.position.z - 200 - Math.random() * 120);
-        if (oncoming) c.rotation.y = Math.PI;
-        c.userData.oncoming = oncoming;
-        scene.add(c);
-        traffic.push(c);
-      }
-      for (let i = 0; i < 10; i++) spawnCar();
+// Река
+const water = new THREE.Mesh(new THREE.PlaneGeometry(5000, riverHalfZ * 2), new THREE.MeshStandardMaterial({ color: 0x1a5588, roughness: 0.1, metalness: 0.8, transparent: true, opacity: 0.9 }));
+water.rotation.x = -Math.PI / 2; water.position.y = 0.08; scene.add(water);
 
-      // ===== ДЖЕК (пеший режим) =====
-      const jack = new THREE.Group();
-      const torso = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 1.0, 0.4),
-        new THREE.MeshStandardMaterial({ color: 0x2b2b2b })
-      );
-      torso.position.y = 1.3;
-      jack.add(torso);
-      const head = new THREE.Mesh(
-        new THREE.SphereGeometry(0.28, 12, 12),
-        new THREE.MeshStandardMaterial({ color: 0xd9a066 })
-      );
-      head.position.y = 2.1;
-      jack.add(head);
-      const legL = new THREE.Mesh(
-        new THREE.BoxGeometry(0.25, 0.8, 0.25),
-        new THREE.MeshStandardMaterial({ color: 0x1a3a6a })
-      );
-      legL.position.set(-0.18, 0.4, 0);
-      jack.add(legL);
-      const legR = legL.clone();
-      legR.position.x = 0.18;
-      jack.add(legR);
-      jack.userData.legs = [legL, legR];
-      jack.visible = false;
-      scene.add(jack);
+// Разметка
+const lineMat = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+for (let i = -gridN; i <= gridN; i++) {
+  for (let z = -gridN * cellSize; z < gridN * cellSize; z += 20) {
+    if (Math.abs(z) < riverHalfZ + 5) continue;
+    const l = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 10), lineMat);
+    l.rotation.x = -Math.PI/2; l.position.set(i*cellSize, 0.04, z); scene.add(l);
+    const l2 = new THREE.Mesh(new THREE.PlaneGeometry(10, 0.4), lineMat);
+    l2.rotation.x = -Math.PI/2; l2.position.set(z, 0.04, i*cellSize); scene.add(l2);
+  }
+}
 
-      // ===== МЕТКА И ГАРАЖ =====
-      const beacon = new THREE.Mesh(
-        new THREE.CylinderGeometry(1.5, 1.5, 60, 12, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffd700, transparent: true, opacity: 0.25, side: THREE.DoubleSide })
-      );
-      scene.add(beacon);
+// ГЕНЕРАЦИЯ ЗДАНИЙ (Оптимизировано)
+const buildCv = document.createElement('canvas'); buildCv.width = buildCv.height = 128;
+const bCtx = buildCv.getContext('2d'); bCtx.fillStyle = '#555'; bCtx.fillRect(0,0,128,128);
+bCtx.fillStyle = '#88ccff'; for(let i=5; i<128; i+=20) for(let j=5; j<128; j+=25) bCtx.fillRect(i,j,10,15);
+const buildTex = new THREE.CanvasTexture(buildCv);
 
-      const garage = new THREE.Group();
-      const gBody = new THREE.Mesh(
-        new THREE.BoxGeometry(10, 6, 8),
-        new THREE.MeshStandardMaterial({ color: 0x3a3a44 })
-      );
-      gBody.position.y = 3;
-      garage.add(gBody);
-      const gDoor = new THREE.Mesh(
-        new THREE.BoxGeometry(5, 3.6, 0.3),
-        new THREE.MeshStandardMaterial({ color: 0x777777, emissive: 0x00ff9f, emissiveIntensity: 0.4 })
-      );
-      gDoor.position.set(0, 1.8, -4.1);
-      garage.add(gDoor);
-      const gRoof = new THREE.Mesh(
-        new THREE.BoxGeometry(10.5, 0.4, 8.5),
-        new THREE.MeshStandardMaterial({ color: 0xff2d95, emissive: 0xff2d95, emissiveIntensity: 0.5 })
-      );
-      gRoof.position.y = 6.2;
-      garage.add(gRoof);
-      scene.add(garage);
+const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+const bMaterials = [
+  new THREE.MeshStandardMaterial({ color: 0x445566, roughness: 0.7 }), // Даунтаун
+  new THREE.MeshStandardMaterial({ map: buildTex, roughness: 0.8 }),   // Жилые
+  new THREE.MeshStandardMaterial({ color: 0x553322, roughness: 0.9 })  // Промзона
+];
+const meshes = [new THREE.InstancedMesh(boxGeo, bMaterials[0], 400), new THREE.InstancedMesh(boxGeo, bMaterials[1], 800), new THREE.InstancedMesh(boxGeo, bMaterials[2], 400)];
+meshes.forEach(m => { m.castShadow = true; m.receiveShadow = true; m.count = 0; scene.add(m); });
 
-      const GARAGE_Z = -600;
-      garage.position.set(-12, 0, GARAGE_Z);
-      beacon.position.set(-12, 30, GARAGE_Z);
+const dummy = new THREE.Object3D();
+let c0=0, c1=0, c2=0;
 
-      // ===== УПРАВЛЕНИЕ =====
-      let steer = 0;
-      let speed = 40;
-      let distance = 0;
+for (let i = -gridN; i <= gridN; i++) {
+  for (let j = -gridN; j <= gridN; j++) {
+    const cx = i * cellSize, cz = j * cellSize;
+    if (Math.abs(cz) < riverHalfZ) continue; // Река
+    if (Math.abs(i) < 1 && Math.abs(j) < 1) continue; // Центр (спавн)
+    
+    // Дом игрока (спец. зона)
+    if (i === 2 && j === 2) {
+      buildings.push({ x: cx, z: cz, w: 40, d: 40, h: 15, type: 'home' });
+      dummy.position.set(cx, 7.5, cz); dummy.scale.set(40, 15, 40); dummy.updateMatrix();
+      meshes[1].setMatrixAt(c1++, dummy.matrix);
+      continue;
+    }
+    // Больница
+    if (i === -4 && j === 4) {
+      buildings.push({ x: cx, z: cz, w: 50, d: 50, h: 30, type: 'hospital' });
+      dummy.position.set(cx, 15, cz); dummy.scale.set(50, 30, 50); dummy.updateMatrix();
+      meshes[0].setMatrixAt(c0++, dummy.matrix);
+      continue;
+    }
 
-      function bindHold(id, value) {
-        const el = document.getElementById(id);
-        el.addEventListener('touchstart', (e) => { e.preventDefault(); steer = value; }, { passive: false });
-        el.addEventListener('touchend', () => { steer = 0; });
-        el.addEventListener('mousedown', () => { steer = value; });
-        el.addEventListener('mouseup', () => { steer = 0; });
-      }
-      bindHold('btn-left', -1);
-      bindHold('btn-right', 1);
+    let bh, bw, bd, type;
+    const isDown = (i > 5 && j > 5);
+    const isInd = (i < -5 || j < -5);
+    
+    if (isDown) { bh = 80 + Math.random() * 120; bw = 45; bd = 45; type = 0; }
+    else if (isInd) { bh = 15 + Math.random() * 20; bw = 55; bd = 55; type = 2; }
+    else { bh = 25 + Math.random() * 35; bw = 40; bd = 40; type = 1; }
 
-      const half = window.innerWidth / 2;
-      renderer.domElement.addEventListener('touchstart', (e) => {
-        steer = e.touches.clientX < half ? -1 : 1;
-      });
-      renderer.domElement.addEventListener('touchend', () => { steer = 0; });
+    buildings.push({ x: cx, z: cz, w: bw, d: bd, h: bh, type: 'normal' });
+    dummy.position.set(cx, bh/2, cz); dummy.scale.set(bw, bh, bd); dummy.updateMatrix();
+    
+    if (type === 0 && c0 < 400) meshes[0].setMatrixAt(c0++, dummy.matrix);
+    else if (type === 1 && c1 < 800) meshes[1].setMatrixAt(c1++, dummy.matrix);
+    else if (type === 2 && c2 < 400) meshes[2].setMatrixAt(c2++, dummy.matrix);
+  }
+}
+meshes[0].count = c0; meshes[1].count = c1; meshes[2].count = c2;
 
-      const btnExit = document.getElementById('btn-exit');
-      btnExit.addEventListener('click', () => {
-        if (onFoot) {
-          if (Math.abs(jack.position.z - player.position.z) < 8 && Math.abs(jack.position.x - player.position.x) < 6) {
-            onFoot = false;
-            jack.visible = false;
-            btnExit.textContent = 'ВЫЙТИ';
-          }
-        } else {
-          onFoot = true;
-          speed = 0;
-          jack.visible = true;
-          jack.position.set(player.position.x + 2.5, 0, player.position.z);
-          btnExit.textContent = 'В МАШИНУ';
-        }
-      });
+// ============================================================
+// 3. МОДЕЛИ (Люди GTA 3 style, Машины, Мотоциклы)
+// ============================================================
+function createHuman(shirtColor, pantsColor) {
+  const g = new THREE.Group();
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xffcc99 });
+  const sMat = new THREE.MeshStandardMaterial({ color: shirtColor });
+  const pMat = new THREE.MeshStandardMaterial({ color: pantsColor });
+  
+  // Торс
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.4), sMat);
+  torso.position.y = 1.5; torso.castShadow = true; g.add(torso);
+  // Голова
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.4, 0.4), skinMat);
+  head.position.y = 2.25; head.castShadow = true; g.add(head);
+  
+  // Руки (сгруппированы для анимации)
+  const armL = new THREE.Group(); armL.position.set(-0.45, 1.9, 0);
+  const armLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, 0.2), sMat);
+  armLMesh.position.y = -0.45; armLMesh.castShadow = true; armL.add(armLMesh); g.add(armL);
+  
+  const armR = new THREE.Group(); armR.position.set(0.45, 1.9, 0);
+  const armRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.9, 0.2), sMat);
+  armRMesh.position.y = -0.45; armRMesh.castShadow = true; armR.add(armRMesh); g.add(armR);
+  
+  // Ноги
+  const legL = new THREE.Group(); legL.position.set(-0.2, 0.95, 0);
+  const legLMesh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.0, 0.25), pMat);
+  legLMesh.position.y = -0.5; legLMesh.castShadow = true; legL.add(legLMesh); g.add(legL);
+  
+  const legR = new THREE.Group(); legR.position.set(0.2, 0.95, 0);
+  const legRMesh = new THREE.Mesh(new THREE.BoxGeometry(0.25, 1.0, 0.25), pMat);
+  legRMesh.position.y = -0.5; legRMesh.castShadow = true; legR.add(legRMesh); g.add(legR);
 
-      // ===== МИССИЯ =====
-      function completeHome() {
-        gameState = 'FREE';
-        money += 300;
-        document.getElementById('hud-money').textContent = '\$' + money;
-        saveGame();
-        beacon.visible = false;
-        objectiveEl.textContent = 'Свободная езда';
-        document.getElementById('win').classList.remove('hidden');
-      }
-      document.getElementById('free-btn').addEventListener('click', () => {
-        document.getElementById('win').classList.add('hidden');
-      });
+  g.userData = { armL, armR, legL, legR };
+  return g;
+}
 
-      // ===== ЦИКЛ =====
-      let prevTime = performance.now();
-      let walkPhase = 0;
+function createCar(type, color) {
+  const g = new THREE.Group();
+  const bMat = new THREE.MeshStandardMaterial({ color, roughness: 0.2, metalness: 0.8 });
+  const gMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.1, metalness: 0.9, transparent:true, opacity:0.8 });
+  
+  let W=2.2, L=4.8, H=0.7, whR=0.45, roofH=1.4, roofL=2.2;
+  if (type === 'suv') { W=2.4; L=5.4; H=1.1; whR=0.6; roofH=1.85; roofL=2.6; }
+  else if (type === 'sports') { W=2.1; L=4.4; H=0.5; whR=0.4; roofH=1.1; roofL=1.8; }
+  else if (type === 'truck') { W=2.5; L=7.5; H=1.4; whR=0.65; roofH=2.3; roofL=1.8; }
+  
+  const body = new THREE.Mesh(new THREE.BoxGeometry(W, H, L), bMat);
+  body.position.y = H/2 + 0.35; body.castShadow = true; g.add(body);
+  
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(W-0.2, roofH - H, roofL), gMat);
+  cab.position.set(0, roofH/2 + H/2, type === 'truck' ? L/2 - roofL/2 - 0.5 : -0.2); cab.castShadow = true; g.add(cab);
+  
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(W-0.1, 0.1, roofL), bMat);
+  roof.position.set(0, roofH + H/2, cab.position.z); g.add(roof);
 
-      function animate() {
-        requestAnimationFrame(animate);
-        const now = performance.now();
-        const delta = Math.min((now - prevTime) / 1000, 0.1);
-        prevTime = now;
+  const hMat = new THREE.MeshBasicMaterial({ color: 0xffffee });
+  for (const sx of [-1, 1]) {
+    const hl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.1), hMat);
+    hl.position.set(sx * (W/2 - 0.3), H/2 + 0.4, L/2 + 0.01); g.add(hl);
+  }
+  const tMat = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+  for (const sx of [-1, 1]) {
+    const tl = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.2, 0.1), tMat);
+    tl.position.set(sx * (W/2 - 0.3), H/2 + 0.4, -L/2 - 0.01); g.add(tl);
+  }
 
-        const anchor = onFoot ? jack.position : player.position;
+  const wGeo = new THREE.CylinderGeometry(whR, whR, 0.3, 16);
+  const wMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  g.userData.wheels = [];
+  const wz = L/2 - whR*1.5;
+  [[W/2, wz], [-W/2, wz], [W/2, -wz], [-W/2, -wz]].forEach(([x, z]) => {
+    const w = new THREE.Mesh(wGeo, wMat);
+    w.rotation.z = Math.PI/2; w.position.set(x, whR, z); w.castShadow = true; g.add(w);
+    g.userData.wheels.push(w);
+  });
+  g.userData.type = type;
+  g.userData.color = color;
+  return g;
+}
 
-        if (!onFoot) {
-          const worldSpeed = speed / 3.6;
-          player.position.z -= worldSpeed * delta;
-          distance += worldSpeed * delta;
+function createBike(color) {
+  const g = new THREE.Group();
+  const bMat = new THREE.MeshStandardMaterial({ color, roughness: 0.3, metalness: 0.9 });
+  
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.4, 2.2), bMat);
+  body.position.y = 0.8; body.castShadow = true; g.add(body);
+  
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.2, 0.8), new THREE.MeshStandardMaterial({color:0x111111}));
+  seat.position.set(0, 1.05, -0.2); g.add(seat);
+  
+  const wGeo = new THREE.CylinderGeometry(0.4, 0.4, 0.2, 16);
+  const wMat = new THREE.MeshStandardMaterial({ color: 0x111111 });
+  g.userData.wheels = [];
+  [[0.95], [-0.95]].forEach(([z]) => {
+    const w = new THREE.Mesh(wGeo, wMat);
+    w.rotation.z = Math.PI/2; w.position.set(0, 0.4, z); w.castShadow = true; g.add(w);
+    g.userData.wheels.push(w);
+  });
+  g.userData.type = 'bike';
+  g.userData.color = color;
+  return g;
+}
 
-          player.position.x += steer * worldSpeed * 0.6 * delta;
-          player.position.x = Math.max(-6, Math.min(6, player.position.x));
-          player.rotation.z = -steer * 0.15;
+// ============================================================
+// 4. СПАВН ИГРОКА И ОБЪЕКТОВ
+// ============================================================
+const cars = [];
+let activeCar = null;
+const enemies = []; // Копы
+const pedestrians = [];
+const bloodParticles = [];
+const bullets = [];
 
-          for (const w of player.userData.wheels) w.rotation.x -= worldSpeed * delta * 2;
+const player = createHuman(0x2244aa, 0x222222);
+scene.add(player);
+let pX = 200, pZ = 200, pAngle = 0; // Дом
 
-          camera.position.set(player.position.x * 0.5, 7, player.position.z + 14);
-          camera.lookAt(player.position.x, 1.2, player.position.z - 12);
+// Стартовая машина
+const startCar = createCar('sports', 0xcc0000);
+startCar.position.set(200, 0, 230); startCar.rotation.y = 0;
+scene.add(startCar);
+cars.push({ mesh: startCar, speed: 0, isNPC: false });
+activeCar = cars[0];
 
-          speed = Math.min(160, speed + 8 * delta);
-          document.getElementById('hud-speed').textContent = Math.round(speed) + ' км/ч';
-        } else {
-          const walk = 4 * delta;
-          jack.position.z -= walk;
-          jack.position.x += steer * walk;
-          jack.position.x = Math.max(-9, Math.min(9, jack.position.x));
-          jack.rotation.y = steer * -0.4;
-          walkPhase += delta * 10;
-          jack.userData.legs.rotation.x = Math.sin(walkPhase) * 0.6;
-          jack.userData.legs.rotation.x = -Math.sin(walkPhase) * 0.6;
+// NPC и парковка
+function spawnParkedCar() {
+  const types = ['sedan','suv','sports','truck','bike'];
+  const t = types[Math.floor(Math.random()*types.length)];
+  const c = t === 'bike' ? createBike(0x333333) : createCar(t, 0x445588);
+  const rx = roadX[Math.floor(Math.random()*roadX.length)] + (Math.random()-0.5)*15;
+  const rz = (Math.floor(Math.random()*gridN*2)-gridN)*cellSize + 50;
+  if (Math.abs(rz) < riverHalfZ + 5) return;
+  if (collides(rx, rz, 3)) return;
+  c.position.set(rx, 0, rz);
+  c.rotation.y = Math.random() < 0.5 ? 0 : Math.PI/2;
+  scene.add(c);
+  cars.push({ mesh: c, speed: 0, isNPC: false });
+}
+function spawnNPC() {
+  const t = ['sedan','suv','sports','truck'][Math.floor(Math.random()*4)];
+  const c = createCar(t, 0x888888);
+  const isVert = Math.random()>0.5;
+  const rx = isVert ? roadX[Math.floor(Math.random()*roadX.length)] : (Math.random()-0.5)*1000;
+  const rz = isVert ? (Math.random()-0.5)*1000 : roadX[Math.floor(Math.random()*roadX.length)];
+  if (Math.abs(rz) < riverHalfZ) return;
+  c.position.set(rx, 0, rz);
+  c.rotation.y = isVert ? (Math.random()>0.5?Math.PI/2:-Math.PI/2) : (Math.random()>0.5?0:Math.PI);
+  scene.add(c);
+  cars.push({ mesh: c, speed: 20, isNPC: true, axis: isVert?'x':'z', dir: Math.random()>0.5?1:-1 });
+}
+for(let i=0; i<15; i++) spawnParkedCar();
+for(let i=0; i<10; i++) spawnNPC();
 
-          camera.position.set(jack.position.x, 4, jack.position.z + 8);
-          camera.lookAt(jack.position.x, 1.5, jack.position.z - 5);
-
-          document.getElementById('hud-speed').textContent = 'Пешком';
-        }
-
-        // Мир следует за активным объектом
-        asphalt.position.z = anchor.z - 180;
-        grassL.position.z = asphalt.position.z;
-        grassR.position.z = asphalt.position.z;
-        edgeL.position.z = asphalt.position.z;
-        edgeR.position.z = asphalt.position.z;
-        moon.position.z = anchor.z - 150;
-        stars.position.z = anchor.z - 100;
-
-        for (let i = 0; i < dashes.length; i++) {
-          dashes[i].position.z = Math.floor(anchor.z / 10) * 10 - i * 10;
-        }
-        for (const b of buildings) {
-          if (b.position.z > anchor.z + 40) b.position.z -= 400;
-        }
-        for (const p of palms) {
-          if (p.position.z > anchor.z + 30) p.position.z -= 380;
-        }
-        for (const l of lamps) {
-          if (l.position.z > anchor.z + 50) l.position.z -= 400;
-        }
-        
-        // Проверка миссии
-        if (gameState === 'MISSION_HOME' && !onFoot) {
-          if (player.position.z < GARAGE_Z + 20) {
-             // Подъезжаем к гаражу
-             objectiveEl.textContent = "Припаркуйся у гаража и выйди из машины";
-          }
-        }
-        if (gameState === 'MISSION_HOME' && onFoot) {
-          if (Math.abs(jack.position.z - GARAGE_Z) < 10 && Math.abs(jack.position.x - garage.position.x) < 6) {
-            completeHome();
-          }
-        }
-
-        renderer.render(scene, camera);
-      }
-      animate();
-    </script>
-  </body>
-  </html>
+function spawnPedestrian() {
   
