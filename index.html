@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
-    <title>Майами-7: Обновление 0.4</title>
+    <title>Майами-7: Миссия 1 — Свобода</title>
     <style>
       body { margin: 0; overflow: hidden; background: #1a0b2e; font-family: Arial, sans-serif; }
       canvas { display: block; }
@@ -14,6 +14,13 @@
         font-size: 18px; line-height: 1.5;
       }
       #hud .big { font-size: 26px; color: #ff2d95; }
+      #hud .money { color: #7CFC00; }
+      #objective {
+        position: absolute; top: 10px; right: 10px;
+        color: #ffd700; text-shadow: 2px 2px 0 #000;
+        font-size: 14px; text-align: right;
+        pointer-events: none; max-width: 55%;
+      }
       #controls {
         position: absolute; bottom: 20px; width: 100%;
         display: flex; justify-content: space-between;
@@ -30,28 +37,136 @@
         pointer-events: auto; user-select: none; -webkit-user-select: none;
       }
       .btn:active { background: rgba(255, 45, 149, 0.7); }
-      #hint {
-        position: absolute; bottom: 130px; width: 100%;
-        text-align: center; color: rgba(255,255,255,0.6);
-        pointer-events: none; font-size: 14px; text-shadow: 1px 1px 0 #000;
+      .screen {
+        position: absolute; top: 0; left: 0;
+        width: 100%; height: 100%;
+        background: rgba(10, 5, 20, 0.95);
+        display: flex; flex-direction: column;
+        align-items: center; justify-content: center;
+        color: #fff; text-align: center;
+        padding: 20px; box-sizing: border-box;
+        z-index: 100;
       }
+      .speaker { color: #ff2d95; font-size: 20px; font-weight: bold; margin-bottom: 10px; }
+      .line { font-size: 22px; line-height: 1.4; max-width: 90%; }
+      .tap { margin-top: 40px; color: rgba(255,255,255,0.5); font-size: 14px; }
+      .screen h2 { color: #ffd700; font-size: 30px; }
+      .bigbtn {
+        margin-top: 30px;
+        background: #ff2d95; color: #fff;
+        border: none; border-radius: 10px;
+        padding: 16px 40px; font-size: 20px; font-weight: bold;
+        user-select: none; -webkit-user-select: none;
+      }
+      .hidden { display: none; }
     </style>
   </head>
   <body>
     <div id="hud">
       <span class="big" id="hud-speed">0 км/ч</span><br>
       Пройдено: <span id="hud-dist">0 м</span><br>
-      Аварий: <span id="hud-crashes">0</span>
+      Деньги: <span class="money" id="hud-money">$0</span>
     </div>
-    <div id="hint">Держи левую или правую половину экрана, чтобы рулить</div>
+    <div id="objective"></div>
     <div id="controls">
       <div class="btn" id="btn-left">←</div>
       <div class="btn" id="btn-right">→</div>
     </div>
 
+    <div class="screen" id="intro">
+      <div class="speaker" id="intro-speaker">???</div>
+      <div class="line" id="intro-line"></div>
+      <div class="tap">Тапни по экрану, чтобы продолжить</div>
+    </div>
+
+    <div class="screen hidden" id="fail">
+      <h2>МИССИЯ ПРОВАЛЕНА</h2>
+      <div class="line">Ты попал в аварию. Джек не доедет до Грея.</div>
+      <button class="bigbtn" id="retry-btn">ПОПРОБОВАТЬ СНОВА</button>
+    </div>
+
+    <div class="screen hidden" id="win">
+      <h2>МИССИЯ ВЫПОЛНЕНА!</h2>
+      <div class="line">Грей: «Неплохо, Джек. Добро пожаловать обратно в дела. Твоя доля — 500 баксов».</div>
+      <div class="line" style="color:#7CFC00">+ $500</div>
+      <button class="bigbtn" id="free-btn">СВОБОДНАЯ ЕЗДА</button>
+    </div>
+
     <script type="module">
       import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
 
+      // ===== ДИАЛОГ ПЕРВОЙ МИССИИ =====
+      const dialog = [
+        { who: 'ДЖЕК', text: 'Восемь лет. Ворота тюрьмы — и снова свобода.' },
+        { who: 'ГРЕЙ', text: 'Узнаю старого Джека. Соскучился?' },
+        { who: 'ДЖЕК', text: 'Грей?! Ты хоть представляешь, сколько я искал тебя после... того дела?' },
+        { who: 'ГРЕЙ', text: 'Представляю. Поэтому и здесь. Машина не моя — угнал по пути. Считай, тёплый приём.' },
+        { who: 'ГРЕЙ', text: 'Слушай сюда. Есть дельце на разгон. Садись за руль и доберись до точки встречи.' },
+        { who: 'ГРЕЙ', text: 'Только без гонок: по дороге встречные патрули. Одна авария — и нас спалит вся округа.' },
+        { who: 'ДЖЕК', text: 'Ограбления? Я только вышел... А, ладно. Везём.' }
+      ];
+      let dialogIndex = 0;
+
+      const introEl = document.getElementById('intro');
+      const speakerEl = document.getElementById('intro-speaker');
+      const lineEl = document.getElementById('intro-line');
+
+      function showDialog() {
+        speakerEl.textContent = dialog[dialogIndex].who;
+        lineEl.textContent = dialog[dialogIndex].text;
+      }
+      showDialog();
+
+      introEl.addEventListener('click', () => {
+        dialogIndex++;
+        if (dialogIndex < dialog.length) {
+          showDialog();
+        } else {
+          introEl.classList.add('hidden');
+          startMission();
+        }
+      });
+
+      // ===== МИССИЯ =====
+      const MISSION_DIST = 500;
+      const objectiveEl = document.getElementById('objective');
+      let gameState = 'INTRO'; // INTRO | PLAYING | FREE
+      let money = 0;
+
+      function startMission() {
+        gameState = 'PLAYING';
+        objectiveEl.textContent = 'МИССИЯ: Доедти 500 м без аварий';
+      }
+
+      document.getElementById('retry-btn').addEventListener('click', () => {
+        document.getElementById('fail').classList.add('hidden');
+        gameState = 'PLAYING';
+        crashes = 0;
+        distance = 0;
+        objectiveEl.textContent = 'МИССИЯ: Доедти 500 м без аварий';
+      });
+
+      document.getElementById('free-btn').addEventListener('click', () => {
+        document.getElementById('win').classList.add('hidden');
+        gameState = 'FREE';
+        objectiveEl.textContent = 'Свободная езда';
+      });
+
+      function failMission() {
+        gameState = 'INTRO';
+        document.getElementById('fail').classList.remove('hidden');
+        objectiveEl.textContent = '';
+      }
+
+      function winMission() {
+        gameState = 'INTRO';
+        money += 500;
+        document.getElementById('hud-money').textContent = '$' + money;
+        document.getElementById('win').classList.remove('hidden');
+        objectiveEl.textContent = '';
+      }
+
+      // ===== СЦЕНА =====
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(0x1a0b2e);
       scene.fog = new THREE.Fog(0x1a0b2e, 40, 170);
@@ -224,61 +339,71 @@
         const delta = Math.min((now - prevTime) / 1000, 0.1);
         prevTime = now;
 
-        const worldSpeed = speed / 3.6;
-        player.position.z -= worldSpeed * delta;
-        distance += worldSpeed * delta;
+        if (gameState === 'PLAYING' || gameState === 'FREE') {
+          const worldSpeed = speed / 3.6;
+          player.position.z -= worldSpeed * delta;
+          distance += worldSpeed * delta;
 
-        player.position.x += steer * worldSpeed * 0.6 * delta;
-        player.position.x = Math.max(-6, Math.min(6, player.position.x));
-        player.rotation.z = -steer * 0.15;
+          player.position.x += steer * worldSpeed * 0.6 * delta;
+          player.position.x = Math.max(-6, Math.min(6, player.position.x));
+          player.rotation.z = -steer * 0.15;
 
-        camera.position.set(player.position.x * 0.5, 7, player.position.z + 14);
-        camera.lookAt(player.position.x, 1.2, player.position.z - 12);
+          camera.position.set(player.position.x * 0.5, 7, player.position.z + 14);
+          camera.lookAt(player.position.x, 1.2, player.position.z - 12);
 
-        speed = Math.min(160, speed + 8 * delta);
-
-        asphalt.position.z = player.position.z - 180;
-        grassL.position.z = asphalt.position.z;
-        grassR.position.z = asphalt.position.z;
-        edgeL.position.z = asphalt.position.z;
-        edgeR.position.z = asphalt.position.z;
-        sun.position.z = player.position.z - 150;
-
-        for (let i = 0; i < dashes.length; i++) {
-          dashes[i].position.z = Math.floor(player.position.z / 10) * 10 - i * 10;
-        }
-
-        for (const b of buildings) {
-          if (b.position.z > player.position.z + 40) b.position.z -= 400;
-        }
-        for (const p of palms) {
-          if (p.position.z > player.position.z + 30) p.position.z -= 380;
-        }
-
-        for (const c of traffic) {
-          const rel = c.userData.oncoming ? worldSpeed + 10 : worldSpeed * 0.45;
-          c.position.z += rel * delta;
-
-          if (
-            Math.abs(c.position.x - player.position.x) < 2.3 &&
-            Math.abs(c.position.z - player.position.z) < 4.4
-          ) {
-            crashes++;
-            speed = 30;
-            c.position.z = player.position.z - 200 - Math.random() * 120;
+          if (gameState === 'PLAYING') {
+            speed = Math.min(120, speed + 8 * delta);
+          } else {
+            speed = Math.min(160, speed + 8 * delta);
           }
-          if (c.position.z > player.position.z + 25) {
-            c.position.z = player.position.z - 200 - Math.random() * 120;
+
+          asphalt.position.z = player.position.z - 180;
+          grassL.position.z = asphalt.position.z;
+          grassR.position.z = asphalt.position.z;
+          edgeL.position.z = asphalt.position.z;
+          edgeR.position.z = asphalt.position.z;
+          sun.position.z = player.position.z - 150;
+
+          for (let i = 0; i < dashes.length; i++) {
+            dashes[i].position.z = Math.floor(player.position.z / 10) * 10 - i * 10;
+          }
+          for (const b of buildings) {
+            if (b.position.z > player.position.z + 40) b.position.z -= 400;
+          }
+          for (const p of palms) {
+            if (p.position.z > player.position.z + 30) p.position.z -= 380;
+          }
+
+          for (const c of traffic) {
+            const rel = c.userData.oncoming ? worldSpeed + 10 : worldSpeed * 0.45;
+            c.position.z += rel * delta;
+
+            if (
+              Math.abs(c.position.x - player.position.x) < 2.3 &&
+              Math.abs(c.position.z - player.position.z) < 4.4
+            ) {
+              crashes++;
+              speed = 30;
+              c.position.z = player.position.z - 200 - Math.random() * 120;
+              if (gameState === 'PLAYING') failMission();
+            }
+            if (c.position.z > player.position.z + 25) {
+              c.position.z = player.position.z - 200 - Math.random() * 120;
+            }
+          }
+
+          document.getElementById('hud-speed').textContent = Math.round(speed) + ' км/ч';
+          document.getElementById('hud-dist').textContent = Math.round(distance) + ' м';
+
+          if (gameState === 'PLAYING' && distance >= MISSION_DIST) {
+            winMission();
           }
         }
-
-        document.getElementById('hud-speed').textContent = Math.round(speed) + ' км/ч';
-        document.getElementById('hud-dist').textContent = Math.round(distance) + ' м';
-        document.getElementById('hud-crashes').textContent = crashes;
 
         renderer.render(scene, camera);
       }
       animate();
     </script>
   </body>
-</html>
+  </html>
+  
